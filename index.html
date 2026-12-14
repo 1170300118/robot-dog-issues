@@ -42,6 +42,8 @@ body.modal-open{overflow:hidden}
 .column-toggles{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .column-toggle{display:flex;align-items:center;gap:5px;font-size:13px;cursor:pointer;user-select:none}
 .column-toggle input{width:auto;margin:0}
+.status-control{display:flex;align-items:center;gap:5px;font-size:12px;color:#536b72;white-space:nowrap}
+.status-control select{font:inherit;border:1px solid #c9d9dc;border-radius:8px;padding:5px 8px;background:white;color:inherit}
 .board{display:grid;grid-template-columns:repeat(5,minmax(185px,1fr));gap:12px;overflow-x:auto;padding:2px 2px 10px}
 .board-column{min-height:240px;padding:11px;background:#f7fafb;border:1px solid var(--line);border-radius:14px}
 .board-column h3{margin:0 0 10px;font-size:15px}
@@ -104,7 +106,7 @@ body.modal-open{overflow:hidden}
 <button id="resetFilters" type="button">清除全部筛选</button>
 </section>
 <div id="notice" class="notice" role="status"></div>
-<section class="issue-board" aria-label="问题操作"><section class="panel"><h2>新增问题</h2><form id="newIssueForm"><label>问题描述<textarea name="title" required maxlength="500" placeholder="输入问题描述"></textarea></label><div class="field-grid"><label>机器狗编号<input name="device" maxlength="80"></label><label>优先级<select name="priority"><option>紧急</option><option>重要</option><option selected>一般</option><option>低</option></select></div><label>截止日期<input name="dueDate" type="date"></label></div><button type="submit">新增问题</button></form></section></section>
+<section class="issue-board" aria-label="问题操作"><section class="panel"><h2>新增问题</h2><form id="newIssueForm"><label>问题描述<textarea name="title" required maxlength="500" placeholder="输入问题描述"></textarea></label><div class="field-grid"><label>机器狗编号<input name="device" maxlength="80"></label><label>优先级<select name="priority"><option>紧急</option><option>重要</option><option selected>一般</option><option>低</option></select></label><label>状态<select name="status"><option selected>待解决</option><option>修复中</option><option>跟进中</option><option>跟踪测试中</option><option>暂停</option><option>已解决</option><option>已关闭</option></select></label></div><label>截止日期<input name="dueDate" type="date"></label><button type="submit">新增问题</button></form></section></section>
 <div class="view-toolbar">
   <span>视图</span>
   <div class="view-toolbar-actions">
@@ -191,6 +193,7 @@ let latest = '';
 let viewMode = 'list';
 let fieldFilters = [];
 const groups = [['open','新增问题'],['working','解决中'],['follow','跟踪测试中'],['paused','暂停'],['closed','已解决 / 已关闭']];
+const statusOptions = ['待解决','修复中','跟进中','跟踪测试中','暂停','已解决','已关闭'];
 const BOARD_COLUMNS_KEY = 'robotIssueBoardColumnsV1';
 const visibleColumns = new Set(groups.map(([key]) => key));
 try {
@@ -333,9 +336,18 @@ function category(issue) {
   return ['已解决','已关闭'].includes(issue.status) ? 'closed' : 'open';
 }
 
-function nextAction(status) {
-  const action = statusFlow[status || '待解决'];
-  return action ? {label: action[0], next: action[1]} : null;
+function statusControl(issue) {
+  const label = node('label',null,'status-control');
+  label.append(document.createTextNode('状态'));
+  const select = document.createElement('select');
+  select.setAttribute('aria-label','更改问题状态');
+  const options = [...new Set([...statusOptions, issue.status || '待解决'])];
+  for (const status of options) select.add(new Option(status,status));
+  select.value = issue.status || '待解决';
+  select.addEventListener('change', () => changeStatus(issue,select.value));
+  select.addEventListener('click', event => event.stopPropagation());
+  label.append(select);
+  return label;
 }
 
 function showAuth(message = '') {
@@ -511,12 +523,7 @@ function issueRow(issue) {
   }
   const actions = node('div',null,'actions');
   const media = node('div',null,'media');
-  const next = nextAction(issue.status);
-  if (next) {
-    const nextButton = node('button',next.label,'next-action');
-    nextButton.onclick = () => changeStatus(issue,next.next);
-    actions.append(nextButton);
-  }
+  actions.append(statusControl(issue));
   const editButton = node('button','编辑问题');
   editButton.onclick = () => openEdit(issue);
   actions.append(editButton);
@@ -658,12 +665,7 @@ function boardCard(issue) {
   card.append(node('span',meta || '未填写设备 / 负责人','board-meta'));
   card.append(node('span',issue.status || '待解决','badge'));
   const actions = node('div',null,'board-actions');
-  const next = nextAction(issue.status);
-  if (next) {
-    const nextButton = node('button',next.label,'small-btn next-action');
-    nextButton.onclick = () => changeStatus(issue,next.next);
-    actions.append(nextButton);
-  }
+  actions.append(statusControl(issue));
   const edit = node('button','编辑','small-btn');
   edit.onclick = () => openEdit(issue);
   actions.append(edit);
@@ -775,7 +777,7 @@ byId('newIssueForm').onsubmit = async event => {
     title,
     device: form.elements.device.value.trim() || null,
     priority: form.elements.priority.value || null,
-    status: '待解决',
+    status: form.elements.status.value || '待解决',
     dueDate: form.elements.dueDate.value || null,
     date: today,
     time: new Date().toLocaleTimeString('zh-CN',{hour12:false,timeZone:'Asia/Shanghai'})
