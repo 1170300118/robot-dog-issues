@@ -35,6 +35,13 @@ body.modal-open{overflow:hidden}
 .view-toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 12px}
 .view-toolbar>span{font-size:13px;font-weight:700;color:#536b72}
 .view-switch{display:flex;gap:6px}
+.view-toolbar-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:flex-end}
+.board-column-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 12px;padding:10px 14px;background:white;border:1px solid var(--line);border-radius:12px}
+.board-column-bar[hidden]{display:none}
+.board-column-bar>span{font-size:13px;font-weight:700;color:#536b72}
+.column-toggles{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.column-toggle{display:flex;align-items:center;gap:5px;font-size:13px;cursor:pointer;user-select:none}
+.column-toggle input{width:auto;margin:0}
 .board{display:grid;grid-template-columns:repeat(5,minmax(185px,1fr));gap:12px;overflow-x:auto;padding:2px 2px 10px}
 .board-column{min-height:240px;padding:11px;background:#f7fafb;border:1px solid var(--line);border-radius:14px}
 .board-column h3{margin:0 0 10px;font-size:15px}
@@ -100,10 +107,17 @@ body.modal-open{overflow:hidden}
 <section class="issue-board" aria-label="问题操作"><section class="panel"><h2>新增问题</h2><form id="newIssueForm"><label>问题描述<textarea name="title" required maxlength="500" placeholder="输入问题描述"></textarea></label><div class="field-grid"><label>机器狗编号<input name="device" maxlength="80"></label><label>优先级<select name="priority"><option>紧急</option><option>重要</option><option selected>一般</option><option>低</option></select></div><label>截止日期<input name="dueDate" type="date"></label></div><button type="submit">新增问题</button></form></section></section>
 <div class="view-toolbar">
   <span>视图</span>
-  <div class="view-switch" role="group" aria-label="视图切换">
-    <button id="listView" type="button" aria-pressed="true">列表视图</button>
-    <button id="boardView" type="button" aria-pressed="false">看板视图</button>
+  <div class="view-toolbar-actions">
+    <div class="view-switch" role="group" aria-label="视图切换">
+      <button id="listView" type="button" aria-pressed="true">列表视图</button>
+      <button id="boardView" type="button" aria-pressed="false">看板视图</button>
+    </div>
   </div>
+</div>
+<div id="boardColumnBar" class="board-column-bar" hidden>
+  <span>看板显示列</span>
+  <div id="boardColumnToggles" class="column-toggles" role="group" aria-label="选择看板显示的列"></div>
+  <button id="showAllColumns" type="button">全部显示</button>
 </div>
 
 
@@ -177,6 +191,17 @@ let latest = '';
 let viewMode = 'list';
 let fieldFilters = [];
 const groups = [['open','新增问题'],['working','解决中'],['follow','跟踪测试中'],['paused','暂停'],['closed','已解决 / 已关闭']];
+const BOARD_COLUMNS_KEY = 'robotIssueBoardColumnsV1';
+const visibleColumns = new Set(groups.map(([key]) => key));
+try {
+  const savedColumns = JSON.parse(localStorage.getItem(BOARD_COLUMNS_KEY) || 'null');
+  if (Array.isArray(savedColumns)) {
+    visibleColumns.clear();
+    savedColumns
+      .filter(key => groups.some(([groupKey]) => groupKey === key))
+      .forEach(key => visibleColumns.add(key));
+  }
+} catch {}
 const statusFlow = {
   '待解决': ['开始处理','修复中'],
   '未解决': ['开始处理','修复中'],
@@ -255,6 +280,31 @@ function buildFieldFilters(preserve = false) {
     }
     return {key,kind,input,empty};
   });
+}
+
+function saveBoardColumns() {
+  try {
+    localStorage.setItem(BOARD_COLUMNS_KEY, JSON.stringify([...visibleColumns]));
+  } catch {}
+}
+
+function buildBoardColumnToggles() {
+  const container = byId('boardColumnToggles');
+  container.replaceChildren();
+  for (const [key,label] of groups) {
+    const item = node('label',null,'column-toggle');
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.checked = visibleColumns.has(key);
+    input.addEventListener('change', () => {
+      if (input.checked) visibleColumns.add(key);
+      else visibleColumns.delete(key);
+      saveBoardColumns();
+      render();
+    });
+    item.append(input, document.createTextNode(' ' + label));
+    container.append(item);
+  }
 }
 
 function matchesField(issue, {key,kind,input,empty}) {
@@ -624,8 +674,14 @@ function boardCard(issue) {
 function renderBoard(matches) {
   const output = byId('issues');
   output.replaceChildren();
+  const visibleGroups = groups.filter(([key]) => visibleColumns.has(key));
+  if (!visibleGroups.length) {
+    output.append(node('p','请至少勾选一个要显示的看板列。','board-empty'));
+    return;
+  }
   const board = node('div',null,'board');
-  for (const [key,label] of groups) {
+  board.style.gridTemplateColumns = 'repeat(' + visibleGroups.length + ', minmax(185px, 1fr))';
+  for (const [key,label] of visibleGroups) {
     const rows = matches.filter(issue => category(issue) === key);
     const column = node('section',null,'board-column ' + key);
     column.append(node('h3',label + ' · ' + rows.length));
@@ -640,6 +696,7 @@ function setView(mode) {
   viewMode = mode;
   byId('listView').setAttribute('aria-pressed',String(mode === 'list'));
   byId('boardView').setAttribute('aria-pressed',String(mode === 'board'));
+  byId('boardColumnBar').hidden = mode !== 'board';
   render();
 }
 
@@ -662,6 +719,12 @@ byId('resetFilters').onclick = () => {
 };
 byId('listView').onclick = () => setView('list');
 byId('boardView').onclick = () => setView('board');
+byId('showAllColumns').onclick = () => {
+  groups.forEach(([key]) => visibleColumns.add(key));
+  buildBoardColumnToggles();
+  saveBoardColumns();
+  render();
+};
 byId('closeEdit').onclick = closeEdit;
 byId('cancelEdit').onclick = closeEdit;
 byId('editModal').onclick = event => {
@@ -785,6 +848,8 @@ byId('authSignUp').onclick = async () => {
     ? '注册成功，已登录。'
     : '注册成功，请到邮箱点击确认链接后再登录。';
 };
+
+buildBoardColumnToggles();
 
 async function boot() {
   const { data: { session }, error } = await sb.auth.getSession();
