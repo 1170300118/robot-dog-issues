@@ -1,0 +1,828 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>问题汇总 · 机器狗</title>
+<style>
+:root{font:15px/1.6 "Inter","Microsoft YaHei",sans-serif;color:#142938;background:#eff4f5;--teal:#12645b;--line:#dce7e8}
+*{box-sizing:border-box}body{margin:0}header{background:#102e34;color:white;padding:18px max(5vw,20px);display:flex;justify-content:space-between;align-items:center;gap:12px}header strong{letter-spacing:.08em}header span{color:#b9d1d1;font-size:13px}
+main{width:min(1120px,92%);margin:38px auto 60px}h1{font-size:clamp(34px,6vw,52px);margin:0;line-height:1.15;letter-spacing:-.05em}.intro{color:#50686d;margin:9px 0 24px}.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:12px;margin-bottom:23px}.stat,.filters,.panel{background:white;border:1px solid var(--line);border-radius:16px}.stat{padding:14px 18px;border-top:3px solid var(--teal)}.stat:nth-child(2){border-top-color:#bd852d}.stat:nth-child(3){border-top-color:#9cacae}.stat b{display:block;font-size:28px}.stat span,small{color:#536b72}.filters{display:flex;align-items:end;gap:10px;flex-wrap:wrap;padding:16px}.filters label{display:grid;gap:4px;font-size:13px;font-weight:bold}.search{flex:1;min-width:170px}input,button,.upload{font:inherit;border:1px solid #c9d9dc;border-radius:8px;padding:8px 11px;background:white;color:inherit}button,.upload{cursor:pointer}button:hover,.upload:hover{background:#e8f4f1}button[aria-pressed=true]{background:var(--teal);color:white}input:focus-visible,button:focus-visible,.upload:focus-within,summary:focus-visible{outline:2px solid #20847a;outline-offset:2px}.view{margin:22px 0 10px;font-size:20px}.panel{margin:0 0 14px;padding:16px 19px}.panel h3{margin:0 0 10px;font-size:17px}.panel.follow{border-left:4px solid #bd852d}.issue{border-top:1px solid var(--line);padding:12px 0}.issue:last-child{padding-bottom:0}.issue summary{cursor:pointer}.issue.closed,.issue.follow{color:#647780}.issue.closed .title,.issue.follow .title{font-weight:500}.title{font-weight:700;overflow-wrap:anywhere}.meta{display:block;margin-left:17px;font-size:13px}.badge{display:inline-block;margin:0 7px;background:#e8f4f0;color:#155d51;border-radius:20px;padding:1px 9px;font-size:12px}.closed .badge{background:#edf1f3;color:#52666e}.follow .badge{background:#fff1d9;color:#795112}.details{margin:10px 0 2px 17px}.details p{white-space:pre-wrap;overflow-wrap:anywhere;margin:7px 0}.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.upload input{position:absolute;width:1px;height:1px;opacity:0}.media{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,220px));gap:10px;margin-top:10px}.media img,.media video{width:100%;height:130px;object-fit:contain;background:#eef3f4;border-radius:8px}.media figure{margin:0;overflow-wrap:anywhere}.empty{color:#536b72}.notice{margin:10px 0;color:#785019}.notice:empty{display:none}.issue-board{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px;margin-bottom:18px}.issue-board form{display:grid;gap:10px}.issue-board h2{margin:0 0 8px;font-size:18px}.issue-board label{display:grid;gap:4px;font-size:13px;font-weight:bold}.issue-board textarea{min-height:78px;resize:vertical}.danger{color:#a33;border-color:#e3b9b9}.danger:hover{background:#fff0f0}@media(max-width:550px){main{margin-top:24px}.stat{padding:10px}.stat span{font-size:12px}.panel{padding:13px}.filters .search{flex-basis:100%}}
+.field-panel{margin-top:12px}
+.field-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:12px 16px;margin:14px 0}
+.field-grid label{display:grid;gap:4px;font-size:13px;font-weight:600}
+.field-grid input:not([type=checkbox]),.field-grid select{width:100%;min-width:0}
+.field-grid select{font:inherit;border:1px solid #c9d9dc;border-radius:8px;padding:8px 11px;background:white;color:inherit}
+.field-grid .empty-filter{display:flex;align-items:center;margin-top:3px;color:#536b72;font-weight:400}
+.stat.working,.panel.working{border-color:#d6a313}
+.stat.open,.panel.open{border-color:#c83d42}
+.stat.paused,.panel.paused{border-color:#8754bd}
+.stat.follow,.panel.follow{border-color:#3275c5}
+.stat.closed,.panel.closed{border-color:#288456}
+/* --- issue editing + kanban view --- */
+body.modal-open{overflow:hidden}
+.modal[hidden]{display:none}
+.modal{position:fixed;inset:0;z-index:100;display:grid;place-items:center;padding:18px;background:rgba(8,24,30,.55)}
+.modal-card{width:min(760px,100%);max-height:90vh;overflow:auto;background:white;border-radius:16px;padding:20px;box-shadow:0 24px 80px rgba(0,0,0,.28)}
+.modal-head{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.modal-head h2{margin:0;font-size:20px}
+.icon-btn{border:0;background:transparent;padding:2px 8px;font-size:24px;line-height:1}
+.modal form{display:grid;gap:13px;margin-top:12px}
+.modal label{display:grid;gap:5px;font-size:13px;font-weight:600}
+.modal textarea{width:100%;min-height:92px;resize:vertical}
+.modal .field-grid{margin:0}
+.form-actions{display:flex;justify-content:flex-end;gap:8px}
+.view-toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 12px}
+.view-toolbar>span{font-size:13px;font-weight:700;color:#536b72}
+.view-switch{display:flex;gap:6px}
+.board{display:grid;grid-template-columns:repeat(5,minmax(185px,1fr));gap:12px;overflow-x:auto;padding:2px 2px 10px}
+.board-column{min-height:240px;padding:11px;background:#f7fafb;border:1px solid var(--line);border-radius:14px}
+.board-column h3{margin:0 0 10px;font-size:15px}
+.board-card{background:white;border:1px solid var(--line);border-left:4px solid var(--teal);border-radius:11px;padding:11px;margin-bottom:9px}
+.board-card.open{border-left-color:#c83d42}
+.board-card.working{border-left-color:#d6a313}
+.board-card.follow{border-left-color:#3275c5}
+.board-card.paused{border-left-color:#8754bd}
+.board-card.closed{border-left-color:#288456}
+.board-title{font-weight:700;overflow-wrap:anywhere}
+.board-meta{display:block;margin-top:5px;font-size:12px;color:#536b72;overflow-wrap:anywhere}
+.board-card .badge{margin:7px 0 0}
+.board-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
+.small-btn{font-size:12px;padding:5px 8px}
+.board-empty{font-size:12px;color:#7b8b90;margin:6px 0}
+.next-action{background:var(--teal);border-color:var(--teal);color:white}
+.next-action:hover{background:#0d5149}
+@media (max-width:640px){
+  .modal{padding:10px}
+  .modal-card{padding:15px}
+  .board{grid-template-columns:repeat(5,minmax(160px,1fr))}
+}
+
+.header-right{display:flex;align-items:center;gap:10px;min-width:0}
+.header-right #userEmail{max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.header-right button{background:transparent;color:white;border-color:#4c6d70;padding:4px 9px;font-size:12px}
+.header-right button:hover{background:#1b4a50}
+#app[hidden]{display:none}
+.auth-card{width:min(420px,100%)}
+.auth-card h2{margin:0 0 8px;font-size:22px}
+.auth-card>p{margin:0 0 14px;color:#536b72;font-size:13px}
+.auth-card form{display:grid;gap:12px}
+.auth-card .form-actions{justify-content:flex-start}
+#authMessage{min-height:1.4em;margin:10px 0 0}
+</style>
+</head>
+<body>
+<!-- 页面主体：问题汇总、筛选、统计、新增和删除操作均在这里展示。 -->
+<header><strong>机器狗 · Bug 管理</strong><div class="header-right"><span id="userEmail"></span><button id="changePasswordBtn" type="button" hidden>修改密码</button><button id="logoutBtn" type="button" hidden>退出</button><span>云端问题台账</span></div></header>
+<main id="app" hidden>
+<h1>问题汇总</h1>
+<p class="intro">按创建日期查看记录；支持编辑问题、看板流转、展开查看详情和添加截图或视频。</p>
+<!-- 状态统计：显示各问题状态的数量。 -->
+<section class="stats" aria-label="当前结果统计">
+<div class="stat open"><span>新增问题</span><b id="openCount">0</b></div>
+<div class="stat working"><span>解决中</span><b id="workingCount">0</b></div>
+<div class="stat follow"><span>跟踪测试中</span><b id="followCount">0</b></div>
+<div class="stat paused"><span>暂停</span><b id="pausedCount">0</b></div>
+<div class="stat closed"><span>已解决 / 已关闭</span><b id="closedCount">0</b></div>
+</section>
+<!-- 快速筛选：按日期切换问题列表。 -->
+<section class="filters" aria-label="问题筛选">
+<label>创建日期<input id="date" type="date"></label>
+<button id="today" type="button">今天</button>
+<button id="latest" type="button">最近记录</button>
+<button id="all" type="button">全部日期</button>
+</section>
+<section class="panel field-panel" aria-label="问题筛选字段">
+<div id="fieldFilters" class="field-grid"></div>
+<button id="resetFilters" type="button">清除全部筛选</button>
+</section>
+<div id="notice" class="notice" role="status"></div>
+<section class="issue-board" aria-label="问题操作"><section class="panel"><h2>新增问题</h2><form id="newIssueForm"><label>问题描述<textarea name="title" required maxlength="500" placeholder="输入问题描述"></textarea></label><div class="field-grid"><label>机器狗编号<input name="device" maxlength="80"></label><label>优先级<select name="priority"><option>紧急</option><option>重要</option><option selected>一般</option><option>低</option></select></div><label>截止日期<input name="dueDate" type="date"></label></div><button type="submit">新增问题</button></form></section></section>
+<div class="view-toolbar">
+  <span>视图</span>
+  <div class="view-switch" role="group" aria-label="视图切换">
+    <button id="listView" type="button" aria-pressed="true">列表视图</button>
+    <button id="boardView" type="button" aria-pressed="false">看板视图</button>
+  </div>
+</div>
+
+
+<h2 class="view" id="view"></h2>
+<div id="issues"></div>
+</main>
+<div id="authScreen" class="modal auth-screen">
+  <div class="modal-card auth-card" role="dialog" aria-modal="true" aria-labelledby="authHeading">
+    <h2 id="authHeading">登录问题台账</h2>
+    <p>请使用管理员创建的账号登录后查看和修改问题。</p>
+    <form id="authForm">
+      <label>邮箱<input id="authEmail" type="email" required autocomplete="email"></label>
+      <label>密码<input id="authPassword" type="password" required minlength="6" autocomplete="current-password"></label>
+      <div class="form-actions">
+        <button type="submit">登录</button>
+        <button id="authSignUp" type="button" hidden>注册新账号</button>
+      </div>
+    </form>
+    <p id="authMessage" class="notice" role="status"></p>
+  </div>
+</div>
+
+<div id="editModal" class="modal" hidden>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="editHeading">
+    <div class="modal-head">
+      <h2 id="editHeading">编辑问题</h2>
+      <button id="closeEdit" class="icon-btn" type="button" aria-label="关闭">×</button>
+    </div>
+    <form id="editForm">
+      <input type="hidden" name="id">
+      <label>问题描述<textarea name="title" required maxlength="500"></textarea></label>
+      <div class="field-grid">
+        <label>机器狗编号<input name="device" maxlength="80"></label>
+        <label>优先级<select name="priority">
+          <option value="">未设置</option>
+          <option>紧急</option><option>重要</option><option>一般</option><option>低</option>
+          <option>P0</option><option>P1</option><option>P2</option><option>结束</option>
+        </select></label>
+        <label>状态<select name="status">
+          <option>待解决</option><option>修复中</option><option>跟踪测试中</option>
+          <option>暂停</option><option>已解决</option><option>已关闭</option>
+        </select></label>
+        <label>负责人<input name="owner" maxlength="80"></label>
+        <label>修复版本<input name="version" maxlength="80"></label>
+        <label>截止日期<input name="dueDate" type="date"></label>
+        <label>关联记录<input name="parent" maxlength="80"></label>
+      </div>
+      <label>备注<textarea name="notes" maxlength="2000"></textarea></label>
+      <div class="form-actions">
+        <button id="cancelEdit" type="button">取消</button>
+        <button type="submit" class="next-action">保存修改</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const SUPABASE_URL = 'https://szsqexlajezblltfcsep.supabase.co';
+const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InN6c3FleGxhamV6YmxsdGZjc2VwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTcyMzQzODIsImV4cCI6MjExMjgxMDM4Mn0.NY5I05o7MCu2e6VoxHgPOCaOentgcdXDKeP_NFe7Mos';
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+const byId = id => document.getElementById(id);
+const today = new Intl.DateTimeFormat('sv-SE', {timeZone:'Asia/Shanghai'}).format(new Date());
+const date = byId('date');
+const notice = byId('notice');
+const expanded = new Set();
+const tracked = new Set();
+let records = [];
+let latest = '';
+let viewMode = 'list';
+let fieldFilters = [];
+const groups = [['open','新增问题'],['working','解决中'],['follow','跟踪测试中'],['paused','暂停'],['closed','已解决 / 已关闭']];
+const statusFlow = {
+  '待解决': ['开始处理','修复中'],
+  '未解决': ['开始处理','修复中'],
+  '修复中': ['提交测试','跟踪测试中'],
+  '解决中': ['提交测试','跟踪测试中'],
+  '跟进中': ['提交测试','跟踪测试中'],
+  '跟踪测试中': ['测试通过','已解决'],
+  '暂停': ['恢复处理','修复中'],
+  '已解决': ['关闭问题','已关闭'],
+  '已关闭': ['重新打开','待解决']
+};
+const fieldFilterDefs = [
+  ['priority','优先级','select'],
+  ['device','机器狗编号','device'],
+  ['status','状态','select'],
+  ['owner','负责人','select'],
+  ['created','创建时间'],
+  ['parent','关联记录']
+];
+
+function buildFieldFilters(preserve = false) {
+  const previous = new Map();
+  if (preserve) {
+    fieldFilters.forEach(filter => previous.set(filter.key, {
+      value: filter.input.value,
+      empty: filter.empty.checked
+    }));
+  }
+  const container = byId('fieldFilters');
+  container.replaceChildren();
+  fieldFilters = fieldFilterDefs.map(([key,label,kind]) => {
+    const field = document.createElement('label');
+    field.append(document.createTextNode(label));
+    const input = document.createElement(kind ? 'select' : 'input');
+    const empty = document.createElement('input');
+    empty.type = 'checkbox';
+    const emptyLabel = document.createElement('label');
+    emptyLabel.className = 'empty-filter';
+    emptyLabel.append(empty, '仅查空白');
+    if (kind) {
+      input.add(new Option('全部',''));
+      const values = records.flatMap(issue => {
+        const value = String(issue[key] ?? '').trim();
+        return kind === 'device' ? value.split(/[,，、]/).map(part => part.trim()) : [value];
+      });
+      for (const value of [...new Set(values.filter(Boolean))].sort((a,b) => a.localeCompare(b,'zh-CN',{numeric:true}))) {
+        input.add(new Option(value,value));
+      }
+    } else {
+      input.type = 'search';
+      input.placeholder = key === 'created' ? '日期、时间或日期加时间' : '输入字段关键词';
+    }
+    input.addEventListener(kind ? 'change' : 'input', render);
+    empty.addEventListener('change', () => {
+      input.disabled = empty.checked;
+      render();
+    });
+    const cell = document.createElement('div');
+    field.append(input);
+    cell.append(field, emptyLabel);
+    container.append(cell);
+    if (preserve) {
+      const prev = previous.get(key);
+      if (prev) {
+        if (kind) {
+          if (prev.value && ![...input.options].some(option => option.value === prev.value)) {
+            input.add(new Option(prev.value, prev.value));
+          }
+          input.value = prev.value;
+        } else {
+          input.value = prev.value;
+        }
+        empty.checked = prev.empty;
+        input.disabled = prev.empty;
+      }
+    }
+    return {key,kind,input,empty};
+  });
+}
+
+function matchesField(issue, {key,kind,input,empty}) {
+  const raw = key === 'created' ? [issue.date,issue.time].filter(Boolean).join(' ') : issue[key];
+  const value = String(raw ?? '').trim();
+  if (empty.checked) return !value;
+  const query = input.value.trim();
+  if (!query) return true;
+  if (kind === 'device') return value.split(/[,，、]/).some(part => part.trim() === query);
+  if (kind === 'select') return value === query;
+  return value.toLowerCase().includes(query.toLowerCase());
+}
+
+function node(tag, value, className) {
+  const element = document.createElement(tag);
+  if (value) element.textContent = value;
+  if (className) element.className = className;
+  return element;
+}
+
+function category(issue) {
+  if (issue.status === '已解决' && tracked.has(issue.id)) return 'follow';
+  if (issue.status === '跟踪测试中') return 'follow';
+  if (issue.status === '暂停') return 'paused';
+  if (['修复中','跟进中','解决中'].includes(issue.status)) return 'working';
+  return ['已解决','已关闭'].includes(issue.status) ? 'closed' : 'open';
+}
+
+function nextAction(status) {
+  const action = statusFlow[status || '待解决'];
+  return action ? {label: action[0], next: action[1]} : null;
+}
+
+function showAuth(message = '') {
+  byId('app').hidden = true;
+  byId('authScreen').hidden = false;
+  byId('userEmail').textContent = '';
+  byId('logoutBtn').hidden = true;
+  byId('changePasswordBtn').hidden = true;
+  byId('authPassword').value = '';
+  byId('authMessage').textContent = message;
+  byId('editModal').hidden = true;
+  document.body.classList.remove('modal-open');
+}
+
+function showApp(session) {
+  byId('authScreen').hidden = true;
+  byId('app').hidden = false;
+  byId('userEmail').textContent = session?.user?.email || '';
+  byId('logoutBtn').hidden = false;
+  byId('changePasswordBtn').hidden = false;
+}
+
+async function loadIssues() {
+  try {
+    const { data, error } = await sb
+      .from('issues')
+      .select('*')
+      .order('created_date', { ascending: false })
+      .order('created_time', { ascending: false });
+    if (error) throw error;
+    records = (data || []).map(row => ({
+      id: row.id,
+      title: row.title,
+      device: row.device,
+      priority: row.priority,
+      status: row.status,
+      owner: row.owner,
+      version: row.version,
+      notes: row.notes,
+      parent: row.parent,
+      dueDate: row.due_date,
+      sourceFiles: row.source_files,
+      date: row.created_date,
+      time: row.created_time || '',
+      tracked: Boolean(row.tracked)
+    }));
+    tracked.clear();
+    records.forEach(issue => { if (issue.tracked) tracked.add(issue.id); });
+    latest = records[0]?.date || '';
+    buildFieldFilters(true);
+    render();
+  } catch (error) {
+    console.error(error);
+    notice.textContent = '云端数据加载失败，请检查登录状态或网络。';
+  }
+}
+
+async function showMedia(issue, media) {
+  media.replaceChildren();
+  try {
+    const { data: files, error } = await sb
+      .from('issue_attachments')
+      .select('*')
+      .eq('issue_id', String(issue.id))
+      .order('created_at', { ascending: true });
+    if (error) throw error;
+    if (!media.isConnected || !media.closest('details').open) return;
+    for (const row of files) {
+      const { data: signed, error: signError } = await sb.storage
+        .from('issue-media')
+        .createSignedUrl(row.storage_path, 3600);
+      if (signError) throw signError;
+      const figure = node('figure');
+      const preview = node(String(row.mime_type || '').startsWith('image/') ? 'img' : 'video');
+      preview.src = signed.signedUrl;
+      if (preview.tagName === 'VIDEO') {
+        preview.controls = true;
+        preview.preload = 'metadata';
+      } else {
+        preview.alt = row.file_name;
+      }
+      const download = node('a', row.file_name);
+      download.href = signed.signedUrl;
+      download.download = row.file_name;
+      figure.append(preview, download);
+      media.append(figure);
+    }
+  } catch (error) {
+    console.error(error);
+    media.textContent = '无法读取云端附件。';
+  }
+}
+
+async function saveIssue(issue) {
+  try {
+    const { error } = await sb.from('issues').upsert({
+      id: String(issue.id),
+      title: issue.title || null,
+      device: issue.device || null,
+      priority: issue.priority || null,
+      status: issue.status || '待解决',
+      owner: issue.owner || null,
+      version: issue.version || null,
+      notes: issue.notes || null,
+      parent: issue.parent || null,
+      due_date: issue.dueDate || null,
+      source_files: issue.sourceFiles || null,
+      tracked: Boolean(issue.tracked)
+    });
+    if (error) throw error;
+    await loadIssues();
+    return true;
+  } catch (error) {
+    console.error(error);
+    notice.textContent = '保存失败，请检查登录状态或网络。';
+    return false;
+  }
+}
+
+async function changeStatus(issue, status) {
+  if (!status || issue.status === status) return;
+  const previous = issue.status || '待解决';
+  const ok = await saveIssue({...issue, status});
+  if (ok) notice.textContent = '状态已更新：' + previous + ' → ' + status;
+}
+
+function openEdit(issue) {
+  const form = byId('editForm');
+  const values = {
+    id: issue.id,
+    title: issue.title || '',
+    device: issue.device || '',
+    priority: issue.priority || '',
+    status: issue.status || '待解决',
+    owner: issue.owner || '',
+    version: issue.version || '',
+    dueDate: issue.dueDate || '',
+    notes: issue.notes || '',
+    parent: issue.parent || ''
+  };
+  for (const [name,value] of Object.entries(values)) {
+    const element = form.elements[name];
+    if (!element) continue;
+    if (element.tagName === 'SELECT') {
+      if (value && ![...element.options].some(option => option.value === value)) {
+        element.add(new Option(value, value));
+      }
+      element.value = value;
+    } else {
+      element.value = value;
+    }
+  }
+  byId('editModal').hidden = false;
+  document.body.classList.add('modal-open');
+  form.elements.title.focus();
+}
+
+function closeEdit() {
+  byId('editModal').hidden = true;
+  document.body.classList.remove('modal-open');
+}
+
+function issueRow(issue) {
+  const row = node('details',null,'issue ' + category(issue));
+  row.open = expanded.has(issue.id);
+  const summary = node('summary');
+  summary.append(node('span',issue.title || '未填写 Bug 描述','title'),
+    node('span',issue.status || '未填写状态','badge'));
+  summary.append(node('small',[issue.device,issue.priority,issue.owner,issue.time].filter(Boolean).join(' · '),'meta'));
+  const detail = node('div',null,'details');
+  for (const [label,value] of [['修复版本',issue.version],['截止日期',issue.dueDate],['备注',issue.notes],['关联记录',issue.parent]]) {
+    if (value) detail.append(node('p',label + '　' + value));
+  }
+  const actions = node('div',null,'actions');
+  const media = node('div',null,'media');
+  const next = nextAction(issue.status);
+  if (next) {
+    const nextButton = node('button',next.label,'next-action');
+    nextButton.onclick = () => changeStatus(issue,next.next);
+    actions.append(nextButton);
+  }
+  const editButton = node('button','编辑问题');
+  editButton.onclick = () => openEdit(issue);
+  actions.append(editButton);
+  const upload = node('label','＋ 添加截图或视频','upload');
+  const input = node('input');
+  input.type = 'file';
+  input.accept = 'image/*,video/*';
+  input.multiple = true;
+  input.setAttribute('aria-label','添加截图或视频');
+  input.onchange = async () => {
+    const files = [...input.files];
+    if (!files.length) return;
+    input.disabled = true;
+    try {
+      if (files.some(file => !/^(image|video)\//.test(file.type))) {
+        notice.textContent = '请选择浏览器可识别的图片或视频文件。';
+        return;
+      }
+      for (const file of files) {
+        const ext = (file.name.match(/\.[^.]+$/) || [''])[0].toLowerCase();
+        const safeId = String(issue.id).replace(/[^a-zA-Z0-9_-]/g, '_');
+        const path = safeId + '/' + crypto.randomUUID() + ext;
+        const { error: uploadError } = await sb.storage.from('issue-media').upload(path, file);
+        if (uploadError) throw uploadError;
+        const { error: dbError } = await sb.from('issue_attachments').insert({
+          issue_id: String(issue.id),
+          storage_path: path,
+          file_name: file.name,
+          mime_type: file.type,
+          size: file.size
+        });
+        if (dbError) {
+          await sb.storage.from('issue-media').remove([path]);
+          throw dbError;
+        }
+      }
+      notice.textContent = '已上传 ' + files.length + ' 个附件到云端。';
+      await showMedia(issue,media);
+    } catch (error) {
+      console.error(error);
+      notice.textContent = '附件上传失败，请检查登录状态、网络或文件大小。';
+    } finally {
+      input.value = '';
+      input.disabled = false;
+    }
+  };
+  upload.append(input);
+  actions.append(upload);
+  const remove = node('button','删除问题','danger');
+  remove.onclick = async () => {
+    if (!confirm('确定删除这条问题记录吗？')) return;
+    remove.disabled = true;
+    try {
+      const { data: files, error: listError } = await sb.from('issue_attachments').select('storage_path').eq('issue_id', String(issue.id));
+      if (listError) throw listError;
+      const { error } = await sb.from('issues').delete().eq('id', String(issue.id));
+      if (error) throw error;
+      if (files && files.length) await sb.storage.from('issue-media').remove(files.map(file => file.storage_path));
+      notice.textContent = '问题已删除。';
+      await loadIssues();
+    } catch (error) {
+      console.error(error);
+      notice.textContent = '删除失败，请检查登录状态或网络。';
+      remove.disabled = false;
+    }
+  };
+  actions.append(remove);
+  if (issue.status === '已解决') {
+    const toggle = node('button',tracked.has(issue.id) ? '结束追踪' : '标记追踪');
+    toggle.onclick = async () => {
+      toggle.disabled = true;
+      try {
+        const active = !tracked.has(issue.id);
+        const { error } = await sb.from('issues').update({ tracked: active }).eq('id', String(issue.id));
+        if (error) throw error;
+        if (active) tracked.add(issue.id);
+        else tracked.delete(issue.id);
+        const index = records.findIndex(item => item.id === issue.id);
+        if (index >= 0) records[index] = {...records[index], tracked: active};
+        notice.textContent = active ? '已加入待追踪。' : '已结束追踪。';
+        render();
+      } catch (error) {
+        console.error(error);
+        notice.textContent = '追踪状态保存失败。';
+        toggle.disabled = false;
+      }
+    };
+    actions.append(toggle);
+  }
+  detail.append(actions,media);
+  row.append(summary,detail);
+  row.ontoggle = () => {
+    if (row.open) {
+      expanded.add(issue.id);
+      showMedia(issue,media);
+    } else expanded.delete(issue.id);
+  };
+  if (row.open) queueMicrotask(() => showMedia(issue,media));
+  return row;
+}
+
+function render() {
+  const matches = records.filter(record => (!date.value || date.value === record.date) &&
+    fieldFilters.every(filter => matchesField(record,filter)));
+  byId('view').textContent = (date.value || '全部日期') + ' · ' + matches.length + ' 条问题' + (viewMode === 'board' ? ' · 看板' : '');
+  for (const [key] of groups) {
+    const counter = byId(key + 'Count');
+    if (counter) counter.textContent = matches.filter(issue => category(issue) === key).length;
+  }
+  if (viewMode === 'board') renderBoard(matches);
+  else renderList(matches);
+  for (const [id,value] of [['today',today],['latest',latest],['all','']]) {
+    byId(id).setAttribute('aria-pressed',String(date.value === value));
+  }
+}
+
+function renderList(matches) {
+  const output = byId('issues');
+  output.replaceChildren();
+  for (const [key,label] of groups) {
+    const rows = matches.filter(issue => category(issue) === key);
+    const panel = node('section',null,'panel ' + key);
+    panel.append(node('h3',label + ' · ' + rows.length));
+    if (!rows.length) panel.append(node('p','当前筛选下暂无记录。','empty'));
+    let previous;
+    for (const issue of rows) {
+      if (!date.value && previous !== issue.date) panel.append(node('h4',issue.date));
+      panel.append(issueRow(issue));
+      previous = issue.date;
+    }
+    output.append(panel);
+  }
+}
+
+function boardCard(issue) {
+  const card = node('article',null,'board-card ' + category(issue));
+  card.append(node('div',issue.title || '未填写 Bug 描述','board-title'));
+  const meta = [issue.device,issue.priority,issue.owner,issue.dueDate].filter(Boolean).join(' · ');
+  card.append(node('span',meta || '未填写设备 / 负责人','board-meta'));
+  card.append(node('span',issue.status || '待解决','badge'));
+  const actions = node('div',null,'board-actions');
+  const next = nextAction(issue.status);
+  if (next) {
+    const nextButton = node('button',next.label,'small-btn next-action');
+    nextButton.onclick = () => changeStatus(issue,next.next);
+    actions.append(nextButton);
+  }
+  const edit = node('button','编辑','small-btn');
+  edit.onclick = () => openEdit(issue);
+  actions.append(edit);
+  card.append(actions);
+  return card;
+}
+
+function renderBoard(matches) {
+  const output = byId('issues');
+  output.replaceChildren();
+  const board = node('div',null,'board');
+  for (const [key,label] of groups) {
+    const rows = matches.filter(issue => category(issue) === key);
+    const column = node('section',null,'board-column ' + key);
+    column.append(node('h3',label + ' · ' + rows.length));
+    if (!rows.length) column.append(node('p','暂无记录','board-empty'));
+    for (const issue of rows) column.append(boardCard(issue));
+    board.append(column);
+  }
+  output.append(board);
+}
+
+function setView(mode) {
+  viewMode = mode;
+  byId('listView').setAttribute('aria-pressed',String(mode === 'list'));
+  byId('boardView').setAttribute('aria-pressed',String(mode === 'board'));
+  render();
+}
+
+function selectDate(value) {
+  date.value = value;
+  render();
+}
+
+date.addEventListener('change',render);
+byId('today').onclick = () => selectDate(today);
+byId('latest').onclick = () => selectDate(latest || '');
+byId('all').onclick = () => selectDate('');
+byId('resetFilters').onclick = () => {
+  for (const {input,empty} of fieldFilters) {
+    input.value = '';
+    input.disabled = false;
+    empty.checked = false;
+  }
+  selectDate('');
+};
+byId('listView').onclick = () => setView('list');
+byId('boardView').onclick = () => setView('board');
+byId('closeEdit').onclick = closeEdit;
+byId('cancelEdit').onclick = closeEdit;
+byId('editModal').onclick = event => {
+  if (event.target === event.currentTarget) closeEdit();
+};
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && !byId('editModal').hidden) closeEdit();
+});
+byId('editForm').onsubmit = async event => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const id = form.elements.id.value;
+  const existing = records.find(item => String(item.id) === String(id));
+  if (!existing) {
+    notice.textContent = '未找到该问题记录。';
+    return;
+  }
+  const updated = {
+    ...existing,
+    title: form.elements.title.value.trim(),
+    device: form.elements.device.value.trim() || null,
+    priority: form.elements.priority.value || null,
+    status: form.elements.status.value || '待解决',
+    owner: form.elements.owner.value.trim() || null,
+    version: form.elements.version.value.trim() || null,
+    dueDate: form.elements.dueDate.value || null,
+    notes: form.elements.notes.value.trim() || null,
+    parent: form.elements.parent.value.trim() || null
+  };
+  if (!updated.title) {
+    form.elements.title.focus();
+    return;
+  }
+  const ok = await saveIssue(updated);
+  if (ok) {
+    closeEdit();
+    notice.textContent = '问题已更新。';
+  }
+};
+
+byId('newIssueForm').onsubmit = async event => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const title = form.elements.title.value.trim();
+  if (!title) return;
+  const issue = {
+    id: crypto.randomUUID(),
+    title,
+    device: form.elements.device.value.trim() || null,
+    priority: form.elements.priority.value || null,
+    status: '待解决',
+    dueDate: form.elements.dueDate.value || null,
+    date: today,
+    time: new Date().toLocaleTimeString('zh-CN',{hour12:false,timeZone:'Asia/Shanghai'})
+  };
+  try {
+    const { error } = await sb.from('issues').insert({
+      id: issue.id,
+      title: issue.title,
+      device: issue.device,
+      priority: issue.priority,
+      status: issue.status,
+      due_date: issue.dueDate,
+      created_date: issue.date,
+      created_time: issue.time,
+      tracked: false
+    });
+    if (error) throw error;
+    form.reset();
+    notice.textContent = '问题已新增。';
+    await loadIssues();
+  } catch (error) {
+    console.error(error);
+    notice.textContent = '新增失败，请检查登录状态或网络。';
+  }
+};
+
+byId('changePasswordBtn').onclick = async () => {
+  const password = prompt('请输入新密码（至少 6 位）');
+  if (!password) return;
+  if (password.length < 6) {
+    notice.textContent = '密码至少 6 位。';
+    return;
+  }
+  const { error } = await sb.auth.updateUser({ password });
+  notice.textContent = error ? '密码修改失败：' + error.message : '密码已修改，下次请用新密码登录。';
+};
+
+byId('logoutBtn').onclick = async () => {
+  byId('logoutBtn').disabled = true;
+  try {
+    await sb.auth.signOut();
+  } finally {
+    byId('logoutBtn').disabled = false;
+  }
+};
+
+byId('authForm').onsubmit = async event => {
+  event.preventDefault();
+  const email = byId('authEmail').value.trim();
+  const password = byId('authPassword').value;
+  byId('authMessage').textContent = '登录中…';
+  const { error } = await sb.auth.signInWithPassword({ email, password });
+  if (error) byId('authMessage').textContent = '登录失败：' + (error.message || '请检查邮箱和密码');
+};
+
+byId('authSignUp').onclick = async () => {
+  const email = byId('authEmail').value.trim();
+  const password = byId('authPassword').value;
+  if (!email || password.length < 6) {
+    byId('authMessage').textContent = '请输入邮箱和至少 6 位密码。';
+    return;
+  }
+  byId('authMessage').textContent = '注册中…';
+  const { data, error } = await sb.auth.signUp({ email, password });
+  if (error) {
+    byId('authMessage').textContent = '注册失败：' + (error.message || '请稍后重试');
+    return;
+  }
+  byId('authMessage').textContent = data.session
+    ? '注册成功，已登录。'
+    : '注册成功，请到邮箱点击确认链接后再登录。';
+};
+
+async function boot() {
+  const { data: { session }, error } = await sb.auth.getSession();
+  if (error) console.error(error);
+  if (session) {
+    showApp(session);
+    await loadIssues();
+  } else {
+    showAuth();
+  }
+  sb.auth.onAuthStateChange((event, session) => {
+    if (event === 'INITIAL_SESSION' || event === 'TOKEN_REFRESHED') return;
+    setTimeout(async () => {
+      if (session) {
+        showApp(session);
+        await loadIssues();
+      } else {
+        records = [];
+        tracked.clear();
+        latest = '';
+        date.value = '';
+        buildFieldFilters(false);
+        byId('issues').replaceChildren();
+        for (const [key] of groups) {
+          const counter = byId(key + 'Count');
+          if (counter) counter.textContent = '0';
+        }
+        byId('view').textContent = '';
+        showAuth();
+      }
+    }, 0);
+  });
+}
+
+boot();
+
+</script>
+</body>
+</html>
+
+
