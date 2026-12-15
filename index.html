@@ -290,6 +290,7 @@ let imageIndex = new Map();
 let fieldFilters = [];
 const groups = [['open','新增问题'],['working','解决中'],['follow','跟踪测试中'],['paused','暂停'],['closed','已解决 / 已关闭']];
 const statusOptions = ['待解决','修复中','跟进中','跟踪测试中','暂停','已解决','已关闭'];
+const extraDeviceOptions = ['10号狗'];
 const BOARD_COLUMNS_KEY = 'robotIssueBoardColumnsV1';
 const visibleColumns = new Set(groups.map(([key]) => key));
 try {
@@ -345,7 +346,8 @@ function buildFieldFilters(preserve = false) {
         const value = String(issue[key] ?? '').trim();
         return kind === 'device' ? value.split(/[,，、]/).map(part => part.trim()) : [value];
       });
-      for (const value of [...new Set(values.filter(Boolean))].sort((a,b) => a.localeCompare(b,'zh-CN',{numeric:true}))) {
+      const extras = kind === 'device' ? extraDeviceOptions : [];
+      for (const value of [...new Set([...values.filter(Boolean), ...extras])].sort((a,b) => a.localeCompare(b,'zh-CN',{numeric:true}))) {
         input.add(new Option(value,value));
       }
     } else {
@@ -973,7 +975,7 @@ function buildNewIssueDeviceOptions(preserve = true) {
     const value = String(issue.device ?? '').trim();
     return value.split(/[,，、]/).map(part => part.trim());
   });
-  const options = [...new Set(values.filter(Boolean))]
+  const options = [...new Set([...values.filter(Boolean), ...extraDeviceOptions])]
     .sort((a,b) => a.localeCompare(b,'zh-CN',{numeric:true}));
   select.replaceChildren(new Option('请选择机器狗编号',''));
   for (const value of options) select.add(new Option(value,value));
