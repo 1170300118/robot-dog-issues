@@ -72,10 +72,20 @@ body.drawer-open .drawer-trigger{opacity:0;pointer-events:none}
 .board-card .video-grid,.board-card .image-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
 .board-card .video-item video,.board-card .image-item img{border-radius:7px}
 .form-actions{display:flex;justify-content:flex-end;gap:8px}
-.view-toolbar{display:flex;align-items:center;justify-content:flex-end;gap:10px;margin:0 0 12px}
-.view-toolbar>span{font-size:13px;font-weight:700;color:#536b72}
+.query-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:0 0 14px}
+.search-box{display:flex;align-items:center;gap:8px;flex:1;min-width:220px;max-width:520px;height:42px;padding:0 14px;background:white;border:1px solid var(--line);border-radius:12px}
+.search-box:focus-within{outline:2px solid #20847a;outline-offset:2px}
+.search-icon{width:16px;height:16px;flex:0 0 auto;color:#536b72}
+.search-box input{flex:1;min-width:0;height:100%;border:0;border-radius:0;padding:0;background:transparent;outline:none}
+.search-box input:focus-visible{outline:none}
+.filter-button{display:inline-flex;align-items:center;gap:7px;height:42px;padding:0 14px;border-radius:12px;background:white;border:1px solid var(--line);color:inherit;font-weight:600;cursor:pointer}
+.filter-button:hover{background:#e8f4f1}
+.filter-icon{width:16px;height:16px}
+.filter-count{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:var(--teal);color:white;font-size:11px;line-height:1}
+.filter-count[hidden]{display:none}
+.content-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:0 0 12px;padding-top:14px;border-top:1px solid var(--line)}
+.content-head .view{margin:0;font-size:20px}
 .view-switch{display:flex;gap:6px}
-.view-toolbar-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:flex-end}
 .board-column-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 12px;padding:10px 14px;background:white;border:1px solid var(--line);border-radius:12px}
 .board-column-bar[hidden]{display:none}
 .board-column-bar>span{font-size:13px;font-weight:700;color:#536b72}
@@ -140,23 +150,30 @@ button.stat[aria-pressed="true"]{background:#e8f4f0;color:inherit;box-shadow:0 0
 
 <div id="notice" class="notice" role="status"></div>
 
-<div class="view-toolbar">
-  <div class="view-toolbar-actions">
-    <button id="openFilters" type="button" aria-controls="filterDrawer" aria-expanded="false">筛选</button>
-    <div class="view-switch" role="group" aria-label="视图切换">
-      <button id="listView" type="button" aria-pressed="false">列表视图</button>
-      <button id="boardView" type="button" aria-pressed="true">看板视图</button>
-    </div>
+<div class="query-bar">
+  <label class="search-box">
+    <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
+    <input id="searchInput" type="search" placeholder="搜索问题、设备、负责人..." aria-label="搜索问题">
+  </label>
+  <button id="openFilters" class="filter-button" type="button" aria-controls="filterDrawer" aria-expanded="false">
+    <svg class="filter-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16l-6 7v6l-4 1v-7z"></path></svg>
+    <span>筛选</span>
+    <span id="filterCount" class="filter-count" hidden>0</span>
+  </button>
+</div>
+
+<div class="content-head">
+  <h2 class="view" id="view"></h2>
+  <div class="view-switch" role="group" aria-label="视图切换">
+    <button id="listView" type="button" aria-pressed="false">列表视图</button>
+    <button id="boardView" type="button" aria-pressed="true">看板视图</button>
   </div>
 </div>
-<div id="boardColumnBar" class="board-column-bar" hidden>
+<div id="boardColumnBar" class="board-column-bar">
   <span>看板显示列</span>
   <div id="boardColumnToggles" class="column-toggles" role="group" aria-label="选择看板显示的列"></div>
   <button id="showAllColumns" type="button">全部显示</button>
 </div>
-
-
-<h2 class="view" id="view"></h2>
 <div id="issues"></div>
 <button id="openNewIssue" class="drawer-trigger" type="button" aria-controls="newIssueDrawer" aria-expanded="false">＋ 新增问题</button>
 <div id="drawerBackdrop" class="drawer-backdrop" hidden></div>
@@ -256,6 +273,7 @@ const tracked = new Set();
 let records = [];
 let viewMode = 'board';
 let selectedCategory = '';
+let searchQuery = '';
 let mediaIssue = null;
 let videoIndex = new Map();
 let imageIndex = new Map();
@@ -894,8 +912,11 @@ function issueRow(issue) {
 }
 
 function render() {
+  const query = searchQuery.trim().toLowerCase();
   const baseMatches = records.filter(record =>
-    fieldFilters.every(filter => matchesField(record,filter)));
+    fieldFilters.every(filter => matchesField(record,filter)) &&
+    (!query || [record.title,record.device,record.priority,record.status,record.owner,record.version,record.notes,record.parent,record.date,record.time]
+      .some(value => String(value || '').toLowerCase().includes(query))));
   const matches = selectedCategory
     ? baseMatches.filter(issue => category(issue) === selectedCategory)
     : baseMatches;
@@ -903,8 +924,7 @@ function render() {
     ? (groups.find(([key]) => key === selectedCategory)?.[1] || '')
     : '';
   byId('view').textContent = matches.length + ' 条问题' +
-    (selectedCategory ? ' · ' + categoryLabel : '') +
-    (viewMode === 'board' ? ' · 看板' : '');
+    (selectedCategory ? ' · ' + categoryLabel : '');
   for (const [key] of groups) {
     const counter = byId(key + 'Count');
     if (counter) counter.textContent = baseMatches.filter(issue => category(issue) === key).length;
@@ -912,6 +932,19 @@ function render() {
   if (viewMode === 'board') renderBoard(matches);
   else renderList(matches);
   updateStatButtons();
+  updateFilterCount();
+}
+
+function updateFilterCount() {
+  const active = fieldFilters.reduce((count,{input,empty}) => {
+    const value = input.type === 'checkbox' ? input.checked : String(input.value || '').trim();
+    return count + ((value || empty.checked) ? 1 : 0);
+  }, 0) + (selectedCategory ? 1 : 0);
+  const badge = byId('filterCount');
+  if (!badge) return;
+  badge.textContent = String(active);
+  badge.hidden = active === 0;
+  byId('openFilters').setAttribute('aria-label', active ? '筛选，已启用 ' + active + ' 个条件' : '筛选');
 }
 
 function renderList(matches) {
@@ -1022,6 +1055,10 @@ byId('resetFilters').onclick = () => {
   selectedCategory = '';
   render();
 };
+byId('searchInput').addEventListener('input', event => {
+  searchQuery = event.currentTarget.value;
+  render();
+});
 document.querySelectorAll('.stat[data-category]').forEach(button => {
   button.addEventListener('click', () => setCategory(button.dataset.category));
 });
@@ -1204,12 +1241,15 @@ async function boot() {
         videoIndex = new Map();
         imageIndex = new Map();
         selectedCategory = '';
+        searchQuery = '';
+        byId('searchInput').value = '';
         viewMode = 'board';
         byId('listView').setAttribute('aria-pressed','false');
         byId('boardView').setAttribute('aria-pressed','true');
-        byId('boardColumnBar').hidden = true;
+        byId('boardColumnBar').hidden = false;
         updateStatButtons();
         buildFieldFilters(false);
+        updateFilterCount();
         byId('issues').replaceChildren();
         for (const [key] of groups) {
           const counter = byId(key + 'Count');
