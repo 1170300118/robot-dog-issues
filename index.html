@@ -127,7 +127,7 @@ button.stat[aria-pressed="true"]{background:#e8f4f0;color:inherit;box-shadow:0 0
     </div>
   </div>
 </div>
-<div id="boardColumnBar" class="board-column-bar">
+<div id="boardColumnBar" class="board-column-bar" hidden>
   <span>看板显示列</span>
   <div id="boardColumnToggles" class="column-toggles" role="group" aria-label="选择看板显示的列"></div>
   <button id="showAllColumns" type="button">全部显示</button>
@@ -985,7 +985,7 @@ async function boot() {
         viewMode = 'board';
         byId('listView').setAttribute('aria-pressed','false');
         byId('boardView').setAttribute('aria-pressed','true');
-        byId('boardColumnBar').hidden = false;
+        byId('boardColumnBar').hidden = true;
         updateStatButtons();
         buildFieldFilters(false);
         byId('issues').replaceChildren();
