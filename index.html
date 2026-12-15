@@ -212,7 +212,7 @@ button.stat[aria-pressed="true"]{background:#e8f4f0;color:inherit;box-shadow:0 0
     <h2 id="authHeading">登录问题台账</h2>
     <p>请使用管理员创建的账号登录后查看和修改问题。</p>
     <form id="authForm">
-      <label>邮箱<input id="authEmail" type="email" required autocomplete="email"></label>
+      <label>用户名<input id="authEmail" type="text" required autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="请输入用户名"></label>
       <label>密码<input id="authPassword" type="password" required minlength="6" autocomplete="current-password"></label>
       <div class="form-actions">
         <button type="submit">登录</button>
@@ -275,6 +275,16 @@ button.stat[aria-pressed="true"]{background:#e8f4f0;color:inherit;box-shadow:0 0
 const SUPABASE_URL = 'https://szsqexlajezblltfcsep.supabase.co';
 const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InN6c3FleGxhamV6YmxsdGZjc2VwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTcyMzQzODIsImV4cCI6MjExMjgxMDM4Mn0.NY5I05o7MCu2e6VoxHgPOCaOentgcdXDKeP_NFe7Mos';
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+const USERNAME_EMAIL_DOMAIN = '@example.com';
+
+function usernameToEmail(value) {
+  const name = String(value || '').trim();
+  return name.includes('@') ? name : name.toLowerCase() + USERNAME_EMAIL_DOMAIN;
+}
+
+function emailToUsername(email) {
+  return String(email || '').split('@')[0];
+}
 
 const byId = id => document.getElementById(id);
 const today = new Intl.DateTimeFormat('sv-SE', {timeZone:'Asia/Shanghai'}).format(new Date());
@@ -462,7 +472,7 @@ function showAuth(message = '') {
 function showApp(session) {
   byId('authScreen').hidden = true;
   byId('app').hidden = false;
-  byId('userEmail').textContent = session?.user?.email || '';
+  byId('userEmail').textContent = emailToUsername(session?.user?.email);
   byId('logoutBtn').hidden = false;
   byId('changePasswordBtn').hidden = false;
 }
@@ -1269,18 +1279,25 @@ byId('logoutBtn').onclick = async () => {
 
 byId('authForm').onsubmit = async event => {
   event.preventDefault();
-  const email = byId('authEmail').value.trim();
+  const username = byId('authEmail').value.trim();
+  const email = usernameToEmail(username);
   const password = byId('authPassword').value;
   byId('authMessage').textContent = '登录中…';
   const { error } = await sb.auth.signInWithPassword({ email, password });
-  if (error) byId('authMessage').textContent = '登录失败：' + (error.message || '请检查邮箱和密码');
+  if (error) {
+    const message = /invalid login credentials/i.test(error.message || '')
+      ? '用户名或密码不正确。'
+      : (error.message || '请检查用户名和密码');
+    byId('authMessage').textContent = '登录失败：' + message;
+  }
 };
 
 byId('authSignUp').onclick = async () => {
-  const email = byId('authEmail').value.trim();
+  const username = byId('authEmail').value.trim();
+  const email = usernameToEmail(username);
   const password = byId('authPassword').value;
-  if (!email || password.length < 6) {
-    byId('authMessage').textContent = '请输入邮箱和至少 6 位密码。';
+  if (!username || password.length < 6) {
+    byId('authMessage').textContent = '请输入用户名和至少 6 位密码。';
     return;
   }
   byId('authMessage').textContent = '注册中…';
