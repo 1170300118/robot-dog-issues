@@ -49,6 +49,10 @@ body.drawer-open .drawer-trigger{opacity:0;pointer-events:none}
 .modal label{display:grid;gap:5px;font-size:13px;font-weight:600}
 .modal textarea{width:100%;min-height:92px;resize:vertical}
 .modal .field-grid{margin:0}
+.media-issue-title{margin:4px 0 0;color:#536b72;font-size:13px;overflow-wrap:anywhere}
+.media-modal-actions{margin-top:14px}
+.media-hint{margin:8px 0 0;color:#536b72;font-size:12px}
+.media .empty{grid-column:1/-1}
 .form-actions{display:flex;justify-content:flex-end;gap:8px}
 .view-toolbar{display:flex;align-items:center;justify-content:flex-end;gap:10px;margin:0 0 12px}
 .view-toolbar>span{font-size:13px;font-weight:700;color:#536b72}
@@ -204,6 +208,23 @@ button.stat[aria-pressed="true"]{background:#e8f4f0;color:inherit;box-shadow:0 0
   </div>
 </div>
 
+<div id="mediaModal" class="modal" hidden>
+  <div class="modal-card media-modal-card" role="dialog" aria-modal="true" aria-labelledby="mediaHeading">
+    <div class="modal-head">
+      <div>
+        <h2 id="mediaHeading">截图与视频</h2>
+        <p id="mediaIssueTitle" class="media-issue-title"></p>
+      </div>
+      <button id="closeMedia" class="icon-btn" type="button" aria-label="关闭">×</button>
+    </div>
+    <div id="mediaList" class="media"></div>
+    <div class="media-modal-actions">
+      <label class="upload">＋ 添加截图或视频<input id="mediaUpload" type="file" accept="image/*,video/*" multiple aria-label="添加截图或视频"></label>
+    </div>
+    <p class="media-hint">支持图片和视频，单个文件最大 50 MB。</p>
+  </div>
+</div>
+
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 const SUPABASE_URL = 'https://szsqexlajezblltfcsep.supabase.co';
@@ -218,6 +239,7 @@ const tracked = new Set();
 let records = [];
 let viewMode = 'board';
 let selectedCategory = '';
+let mediaIssue = null;
 let fieldFilters = [];
 const groups = [['open','新增问题'],['working','解决中'],['follow','跟踪测试中'],['paused','暂停'],['closed','已解决 / 已关闭']];
 const statusOptions = ['待解决','修复中','跟进中','跟踪测试中','暂停','已解决','已关闭'];
@@ -439,7 +461,12 @@ async function showMedia(issue, media) {
       .eq('issue_id', String(issue.id))
       .order('created_at', { ascending: true });
     if (error) throw error;
-    if (!media.isConnected || !media.closest('details').open) return;
+    const details = media.closest('details');
+    if (!media.isConnected || (details && !details.open)) return;
+    if (!files.length) {
+      if (media.closest('.modal')) media.append(node('p','还没有截图或视频。','empty'));
+      return;
+    }
     for (const row of files) {
       const { data: signed, error: signError } = await sb.storage
         .from('issue-media')
@@ -463,6 +490,54 @@ async function showMedia(issue, media) {
   } catch (error) {
     console.error(error);
     media.textContent = '无法读取云端附件。';
+  }
+}
+
+async function uploadIssueFiles(issue, files) {
+  if (files.some(file => !/^(image|video)\//.test(file.type))) {
+    notice.textContent = '请选择浏览器可识别的图片或视频文件。';
+    return 0;
+  }
+  if (files.some(file => file.size > 50 * 1024 * 1024)) {
+    notice.textContent = '单个附件不能超过 50 MB。';
+    return 0;
+  }
+  for (const file of files) {
+    const ext = (file.name.match(/\.[^.]+$/) || [''])[0].toLowerCase();
+    const safeId = String(issue.id).replace(/[^a-zA-Z0-9_-]/g, '_');
+    const path = safeId + '/' + crypto.randomUUID() + ext;
+    const { error: uploadError } = await sb.storage.from('issue-media').upload(path, file);
+    if (uploadError) throw uploadError;
+    const { error: dbError } = await sb.from('issue_attachments').insert({
+      issue_id: String(issue.id),
+      storage_path: path,
+      file_name: file.name,
+      mime_type: file.type,
+      size: file.size
+    });
+    if (dbError) {
+      await sb.storage.from('issue-media').remove([path]);
+      throw dbError;
+    }
+  }
+  return files.length;
+}
+
+async function handleMediaUpload(input, issue, media) {
+  const files = [...input.files];
+  if (!files.length) return;
+  input.disabled = true;
+  try {
+    const uploaded = await uploadIssueFiles(issue, files);
+    if (!uploaded) return;
+    notice.textContent = '已上传 ' + uploaded + ' 个附件到云端。';
+    await showMedia(issue, media);
+  } catch (error) {
+    console.error(error);
+    notice.textContent = '附件上传失败，请检查登录状态、网络或文件大小。';
+  } finally {
+    input.value = '';
+    input.disabled = false;
   }
 }
 
@@ -575,6 +650,7 @@ function openEdit(issue) {
   }
   closeNewIssueDrawer();
   closeFilterDrawer();
+  closeMediaModal();
   byId('editModal').hidden = false;
   document.body.classList.add('modal-open');
   form.elements.title.focus();
@@ -583,6 +659,26 @@ function openEdit(issue) {
 function closeEdit() {
   byId('editModal').hidden = true;
   document.body.classList.remove('modal-open');
+}
+
+function openMediaModal(issue) {
+  closeEdit();
+  closeNewIssueDrawer();
+  closeFilterDrawer();
+  mediaIssue = issue;
+  byId('mediaIssueTitle').textContent = [issue.title?.trim(),issue.device?.trim()].filter(Boolean).join(' · ');
+  byId('mediaList').replaceChildren();
+  byId('mediaModal').hidden = false;
+  document.body.classList.add('modal-open');
+  showMedia(issue,byId('mediaList'));
+  byId('closeMedia').focus();
+}
+
+function closeMediaModal() {
+  byId('mediaModal').hidden = true;
+  mediaIssue = null;
+  byId('mediaList').replaceChildren();
+  if (byId('editModal').hidden) document.body.classList.remove('modal-open');
 }
 
 function issueRow(issue) {
@@ -608,43 +704,7 @@ function issueRow(issue) {
   input.accept = 'image/*,video/*';
   input.multiple = true;
   input.setAttribute('aria-label','添加截图或视频');
-  input.onchange = async () => {
-    const files = [...input.files];
-    if (!files.length) return;
-    input.disabled = true;
-    try {
-      if (files.some(file => !/^(image|video)\//.test(file.type))) {
-        notice.textContent = '请选择浏览器可识别的图片或视频文件。';
-        return;
-      }
-      for (const file of files) {
-        const ext = (file.name.match(/\.[^.]+$/) || [''])[0].toLowerCase();
-        const safeId = String(issue.id).replace(/[^a-zA-Z0-9_-]/g, '_');
-        const path = safeId + '/' + crypto.randomUUID() + ext;
-        const { error: uploadError } = await sb.storage.from('issue-media').upload(path, file);
-        if (uploadError) throw uploadError;
-        const { error: dbError } = await sb.from('issue_attachments').insert({
-          issue_id: String(issue.id),
-          storage_path: path,
-          file_name: file.name,
-          mime_type: file.type,
-          size: file.size
-        });
-        if (dbError) {
-          await sb.storage.from('issue-media').remove([path]);
-          throw dbError;
-        }
-      }
-      notice.textContent = '已上传 ' + files.length + ' 个附件到云端。';
-      await showMedia(issue,media);
-    } catch (error) {
-      console.error(error);
-      notice.textContent = '附件上传失败，请检查登录状态、网络或文件大小。';
-    } finally {
-      input.value = '';
-      input.disabled = false;
-    }
-  };
+  input.onchange = () => handleMediaUpload(input, issue, media);
   upload.append(input);
   actions.append(upload);
   const remove = node('button','删除问题','danger');
@@ -753,6 +813,9 @@ function boardCard(issue) {
   const edit = node('button','编辑','small-btn');
   edit.onclick = () => openEdit(issue);
   actions.append(edit);
+  const mediaButton = node('button','截图/视频','small-btn');
+  mediaButton.onclick = () => openMediaModal(issue);
+  actions.append(mediaButton);
   card.append(actions);
   return card;
 }
@@ -830,9 +893,17 @@ byId('cancelEdit').onclick = closeEdit;
 byId('editModal').onclick = event => {
   if (event.target === event.currentTarget) closeEdit();
 };
+byId('closeMedia').onclick = closeMediaModal;
+byId('mediaModal').onclick = event => {
+  if (event.target === event.currentTarget) closeMediaModal();
+};
+byId('mediaUpload').onchange = () => {
+  if (mediaIssue) handleMediaUpload(byId('mediaUpload'), mediaIssue, byId('mediaList'));
+};
 document.addEventListener('keydown', event => {
   if (event.key !== 'Escape') return;
   if (!byId('editModal').hidden) closeEdit();
+  else if (!byId('mediaModal').hidden) closeMediaModal();
   else if (byId('newIssueDrawer')?.classList.contains('open')) closeNewIssueDrawer();
   else if (byId('filterDrawer')?.classList.contains('open')) closeFilterDrawer();
 });
@@ -996,6 +1067,7 @@ async function boot() {
         byId('view').textContent = '';
         closeNewIssueDrawer();
         closeFilterDrawer();
+        closeMediaModal();
         showAuth();
       }
     }, 0);
