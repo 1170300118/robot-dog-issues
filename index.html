@@ -61,6 +61,12 @@ body.drawer-open .drawer-trigger{opacity:0;pointer-events:none}
 .image-item a{display:block}
 .video-item video,.image-item img{display:block;width:100%;aspect-ratio:4/3;height:auto;object-fit:cover;background:#eef3f4;border:1px solid var(--line);border-radius:10px}
 .video-item video{background:#0b1b1f}
+.video-thumb{position:relative;border-radius:10px;overflow:hidden}
+.board-card .video-thumb{border-radius:7px}
+.play-badge{position:absolute;inset:0;border:0;border-radius:inherit;background:rgba(8,24,30,.12);cursor:pointer;display:grid;place-items:center;padding:0}
+.play-badge::before{content:'▶';display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:rgba(8,24,30,.78);color:#fff;font-size:11px;padding-left:2px}
+.play-badge:hover{background:rgba(8,24,30,.28)}
+.play-badge:focus-visible{outline:2px solid #fff;outline-offset:-4px}
 .video-item figcaption,.image-item figcaption{font-size:11px;line-height:1.35;color:#536b72;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .image-item a:hover img,.video-item:hover video{border-color:#9bb8bb;box-shadow:0 3px 10px rgba(20,60,60,.12)}
 .board-card .video-block,.board-card .image-block{margin-top:9px}
@@ -616,7 +622,7 @@ async function loadImageIndex() {
   }
 }
 
-function videoBlock(issue) {
+function videoBlock(issue, compact = false) {
   const videos = videoIndex.get(String(issue.id)) || [];
   if (!videos.length) return null;
   const block = node('div',null,'video-block');
@@ -626,11 +632,26 @@ function videoBlock(issue) {
     const figure = node('figure',null,'video-item');
     const player = node('video');
     player.src = video.signedUrl;
-    player.controls = true;
     player.preload = 'metadata';
     player.playsInline = true;
     figure.title = video.file_name || '视频';
-    figure.append(player, node('figcaption',video.file_name || '视频'));
+    if (compact) {
+      const thumb = node('div',null,'video-thumb');
+      thumb.append(player);
+      const play = node('button',null,'play-badge');
+      play.type = 'button';
+      play.setAttribute('aria-label','播放视频');
+      play.onclick = () => {
+        play.remove();
+        player.controls = true;
+        player.play().catch(() => {});
+      };
+      thumb.append(play);
+      figure.append(thumb, node('figcaption',video.file_name || '视频'));
+    } else {
+      player.controls = true;
+      figure.append(player, node('figcaption',video.file_name || '视频'));
+    }
     grid.append(figure);
   }
   block.append(grid);
@@ -939,7 +960,7 @@ function boardCard(issue) {
   card.append(actions);
   const images = imageBlock(issue);
   if (images) card.append(images);
-  const videos = videoBlock(issue);
+  const videos = videoBlock(issue, true);
   if (videos) card.append(videos);
   return card;
 }
