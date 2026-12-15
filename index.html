@@ -24,7 +24,9 @@ body.modal-open{overflow:hidden}
 body.drawer-open{overflow:hidden}
 .drawer-trigger{position:fixed;right:0;bottom:38px;z-index:70;border:0;border-right:0;border-radius:18px 0 0 18px;padding:14px 20px;background:var(--teal);color:white;font:inherit;font-weight:700;cursor:pointer;box-shadow:0 10px 30px rgba(9,40,45,.25)}
 .drawer-trigger:hover{background:#0d5149}
-body.drawer-open .drawer-trigger{opacity:0;pointer-events:none}
+.robot-info-trigger{bottom:100px;background:#2e5870}
+.robot-info-trigger:hover{background:#20455a}
+body.drawer-open .drawer-trigger,body.modal-open .drawer-trigger{opacity:0;pointer-events:none}
 .drawer-left{left:0;right:auto;transform:translateX(-100%);box-shadow:12px 0 40px rgba(0,0,0,.2)}
 .drawer-left.open{transform:translateX(0)}
 .drawer-backdrop{position:fixed;inset:0;z-index:80;background:rgba(8,24,30,.45)}
@@ -49,6 +51,24 @@ body.drawer-open .drawer-trigger{opacity:0;pointer-events:none}
 .modal label{display:grid;gap:5px;font-size:13px;font-weight:600}
 .modal textarea{width:100%;min-height:92px;resize:vertical}
 .modal .field-grid{margin:0}
+.robot-info-card{width:min(1900px,calc(100vw - 36px));max-height:92vh;padding:20px;display:flex;flex-direction:column;overflow:hidden}
+.robot-info-card .modal-head{align-items:flex-start;flex:0 0 auto;margin-bottom:12px}
+.robot-info-sub{margin:4px 0 0;color:#536b72;font-size:13px}
+.robot-info-table-wrap{flex:1;min-height:0;overflow:auto;border:1px solid var(--line);border-radius:12px;background:white}
+.robot-info-table{border-collapse:separate;border-spacing:0;width:100%;min-width:1760px;font-size:13px}
+.robot-info-table th,.robot-info-table td{padding:9px 11px;text-align:left;vertical-align:middle;border-bottom:1px solid #e4edef;border-right:1px solid #edf3f4;white-space:nowrap}
+.robot-info-table th{position:sticky;top:0;z-index:2;background:#f5f9fa;color:#435b62;font-weight:700;border-bottom-color:#cedde0}
+.robot-info-table th:last-child,.robot-info-table td:last-child{border-right:0}
+.robot-info-table tbody tr:last-child td{border-bottom:0}
+.robot-info-table tbody tr:hover td{background:#f8fbfb}
+.robot-info-table .robot-row-num{width:42px;text-align:center;color:#8a9da2;font-variant-numeric:tabular-nums}
+.robot-info-table .robot-note{white-space:normal;min-width:270px;max-width:380px;overflow-wrap:anywhere}
+.robot-tag{display:inline-block;padding:2px 9px;border-radius:999px;line-height:1.55;font-size:12px;background:#dff3fb;color:#256d91}
+.robot-tag.orange{background:#ffefdb;color:#9a651f}
+.robot-tag.yellow{background:#fff6c9;color:#7c6514}
+.robot-tag.cyan{background:#d7f4f5;color:#176d73}
+.robot-tag.purple{background:#e7e4fb;color:#544197}
+.robot-tag.gray{background:#edf1f3;color:#53666d}
 .media-issue-title{margin:4px 0 0;color:#536b72;font-size:13px;overflow-wrap:anywhere}
 .media-modal-actions{margin-top:14px}
 .media-hint{margin:8px 0 0;color:#536b72;font-size:12px}
@@ -185,6 +205,7 @@ button.stat[aria-pressed="true"]{background:#e8f4f0;color:inherit;box-shadow:0 0
   <button id="showAllColumns" type="button">全部显示</button>
 </div>
 <div id="issues"></div>
+<button id="openRobotInfo" class="drawer-trigger robot-info-trigger" type="button" aria-haspopup="dialog">机器狗信息</button>
 <button id="openNewIssue" class="drawer-trigger" type="button" aria-controls="newIssueDrawer" aria-expanded="false">＋ 新增问题</button>
 <div id="drawerBackdrop" class="drawer-backdrop" hidden></div>
 <aside id="newIssueDrawer" class="drawer" aria-hidden="true" aria-labelledby="newIssueDrawerTitle">
@@ -250,6 +271,39 @@ button.stat[aria-pressed="true"]{background:#e8f4f0;color:inherit;box-shadow:0 0
         <button type="submit" class="next-action">保存修改</button>
       </div>
     </form>
+  </div>
+</div>
+
+<div id="robotInfoModal" class="modal" hidden>
+  <div class="modal-card robot-info-card" role="dialog" aria-modal="true" aria-labelledby="robotInfoHeading">
+    <div class="modal-head">
+      <div>
+        <h2 id="robotInfoHeading">机器狗信息</h2>
+        <p class="robot-info-sub">机器狗版本、配置与存放位置</p>
+      </div>
+      <button id="closeRobotInfo" class="icon-btn" type="button" aria-label="关闭">×</button>
+    </div>
+    <div class="robot-info-table-wrap">
+      <table class="robot-info-table">
+        <thead>
+          <tr>
+            <th scope="col" class="robot-row-num">#</th>
+            <th scope="col">机器狗编号</th>
+            <th scope="col">电源</th>
+            <th scope="col">主控</th>
+            <th scope="col">通讯</th>
+            <th scope="col">软件版本</th>
+            <th scope="col">电机软件版本</th>
+            <th scope="col">电机版本</th>
+            <th scope="col">腿部零件版本</th>
+            <th scope="col">遥控器版本</th>
+            <th scope="col">机器狗所在位置</th>
+            <th scope="col">备注</th>
+          </tr>
+        </thead>
+        <tbody id="robotInfoBody"></tbody>
+      </table>
+    </div>
   </div>
 </div>
 
@@ -350,6 +404,29 @@ let fieldFilters = [];
 const groups = [['open','新增问题'],['working','解决中'],['follow','跟踪测试中'],['paused','暂停'],['closed','已解决 / 已关闭']];
 const statusOptions = ['待解决','修复中','跟进中','跟踪测试中','暂停','已解决','已关闭'];
 const extraDeviceOptions = ['10号狗'];
+
+const robotInfoRows = [
+  {name:'1号狗', power:'PC-M1-V1.3', main:'RK3588S', comm:'MB-M1-V1.0', software:'releases版', motorSoftware:'V2.1.1（旧）', motorVersion:'不防水8115', legVersion:'版本2', remoteVersion:'新版', location:'光年创新', notes:'16个电机VSENSE改到0....'},
+  {name:'2号狗（港中文106）', power:'PC-M1-V1.3', main:'RK3588S', comm:'MB-M1-V1.0', software:'releases版', motorSoftware:'bootloader（稳定版re...', motorVersion:'不防水8115', legVersion:'版本2', remoteVersion:'新版', location:'港中文106', notes:''},
+  {name:'3号狗', power:'PC-M1-V1.2', main:'RK3588S', comm:'H7', software:'releases版', motorSoftware:'bootleadere+unit（新...', motorVersion:'不防水8115', legVersion:'版本2', remoteVersion:'新版', location:'光年创新', notes:'四个轮子是v2.1的'},
+  {name:'4号狗（华商）', power:'PC-M1-V1.3', main:'RK3588S', comm:'MB-M1-V1.0', software:'releases版', motorSoftware:'bootloader（稳定版re...', motorVersion:'不防水8115', legVersion:'版本2', remoteVersion:'老版', location:'17w', notes:''},
+  {name:'5号狗（高尔夫）', power:'PC-M1-V1.3', main:'RK3588S', comm:'MB-M1-V1.0', software:'9.20版', motorSoftware:'V2.1.1（旧）', motorVersion:'不防水8115', legVersion:'版本2', remoteVersion:'老版', location:'高尔夫组', notes:''},
+  {name:'6号狗（atec）', power:'RKPC-M1-V1.0', main:'RK3588S', comm:'MB-M1-V1.0', software:'releases版', motorSoftware:'bootloader（稳定版re...', motorVersion:'不防水8115', legVersion:'版本2', remoteVersion:'新版', location:'港中文106', notes:'16个电机VSENSE改到0....'},
+  {name:'7号狗（港科广）', power:'PC-M1-V1.3', main:'nuc小电脑', comm:'U2C-M1-V1.1', software:'1.0(最初拷贝版本)', motorSoftware:'V2.1.1（旧）', motorVersion:'不防水8115', legVersion:'版本2', remoteVersion:'老版', location:'港科广', notes:''},
+  {name:'8号狗（港科广）', power:'PC-M1-V1.3', main:'nuc小电脑', comm:'U2C-M1-V1.1', software:'1.0(最初拷贝版本)', motorSoftware:'V2.1.1（旧）', motorVersion:'不防水8115', legVersion:'版本2', remoteVersion:'老版', location:'港科广', notes:''},
+  {name:'防水狗', power:'RKPC-M1-V1.0', main:'RK3588S', comm:'MB-M1-V1.1', software:'releases版', motorSoftware:'bootloader（稳定版re...', motorVersion:'防水8115', legVersion:'防水版', remoteVersion:'新版', location:'光年创新', notes:''},
+  {name:'9号狗', power:'PC-M1-V1.3', main:'RK3588S', comm:'MB-M1-V1.1', software:'releases版', motorSoftware:'bootloader（稳定版re...', motorVersion:'不防水8115', legVersion:'版本2', remoteVersion:'新版', location:'港中文106', notes:'16个电机VSENSE改到0....'},
+  {name:'10号狗', power:'PC-M1-V1.3', main:'RK3588S', comm:'MB-M1-V1.1', software:'releases版', motorSoftware:'bootloader（稳定版re...', motorVersion:'不防水8115', legVersion:'版本2', remoteVersion:'新版', location:'光年创新', notes:'凯奥加工（锥齿轮迈铄...'}
+];
+const robotTagTones = {
+  'PC-M1-V1.3':'blue', 'PC-M1-V1.2':'orange', 'RKPC-M1-V1.0':'yellow',
+  'RK3588S':'blue', 'nuc小电脑':'purple',
+  'MB-M1-V1.0':'blue', 'MB-M1-V1.1':'blue', 'U2C-M1-V1.1':'blue', 'H7':'yellow',
+  'releases版':'blue', '9.20版':'orange', '1.0(最初拷贝版本)':'gray',
+  'V2.1.1（旧）':'purple', 'bootloader（稳定版re...':'cyan', 'bootleadere+unit（新...':'orange',
+  '不防水8115':'orange', '防水8115':'cyan', '版本2':'orange', '防水版':'cyan',
+  '新版':'orange', '老版':'blue'
+};
 const BOARD_COLUMNS_KEY = 'robotIssueBoardColumnsV1';
 const visibleColumns = new Set(groups.map(([key]) => key));
 try {
@@ -484,6 +561,42 @@ function node(tag, value, className) {
   return element;
 }
 
+function renderRobotInfoTable() {
+  const body = byId('robotInfoBody');
+  if (!body) return;
+  const tagFields = ['power','main','comm','software','motorSoftware','motorVersion','legVersion','remoteVersion'];
+  body.replaceChildren(...robotInfoRows.map((row, index) => {
+    const tr = document.createElement('tr');
+    tr.append(node('td', String(index + 1), 'robot-row-num'));
+    tr.append(node('td', row.name));
+    for (const field of tagFields) {
+      const td = document.createElement('td');
+      const value = row[field] || '';
+      td.append(node('span', value, 'robot-tag ' + (robotTagTones[value] || 'blue')));
+      tr.append(td);
+    }
+    tr.append(node('td', row.location));
+    tr.append(node('td', row.notes, 'robot-note'));
+    return tr;
+  }));
+}
+
+function openRobotInfo() {
+  closeEdit();
+  closeMediaModal();
+  closeNewIssueDrawer();
+  closeFilterDrawer();
+  byId('robotInfoModal').hidden = false;
+  document.body.classList.add('modal-open');
+}
+
+function closeRobotInfo() {
+  const modal = byId('robotInfoModal');
+  if (!modal) return;
+  modal.hidden = true;
+  document.body.classList.remove('modal-open');
+}
+
 function category(issue) {
   if (issue.status === '已解决' && tracked.has(issue.id)) return 'follow';
   if (issue.status === '跟踪测试中') return 'follow';
@@ -516,6 +629,7 @@ function showAuth(message = '') {
   byId('authMessage').textContent = message;
   clearDisplayUsername();
   byId('editModal').hidden = true;
+  closeRobotInfo();
   document.body.classList.remove('modal-open');
 }
 
@@ -1219,12 +1333,18 @@ byId('closeMedia').onclick = closeMediaModal;
 byId('mediaModal').onclick = event => {
   if (event.target === event.currentTarget) closeMediaModal();
 };
+byId('openRobotInfo').onclick = openRobotInfo;
+byId('closeRobotInfo').onclick = closeRobotInfo;
+byId('robotInfoModal').onclick = event => {
+  if (event.target === event.currentTarget) closeRobotInfo();
+};
 byId('mediaUpload').onchange = () => {
   if (mediaIssue) handleMediaUpload(byId('mediaUpload'), mediaIssue, byId('mediaList'));
 };
 document.addEventListener('keydown', event => {
   if (event.key !== 'Escape') return;
-  if (!byId('editModal').hidden) closeEdit();
+  if (!byId('robotInfoModal').hidden) closeRobotInfo();
+  else if (!byId('editModal').hidden) closeEdit();
   else if (!byId('mediaModal').hidden) closeMediaModal();
   else if (byId('newIssueDrawer')?.classList.contains('open')) closeNewIssueDrawer();
   else if (byId('filterDrawer')?.classList.contains('open')) closeFilterDrawer();
@@ -1370,6 +1490,7 @@ byId('authSignUp').onclick = async () => {
 };
 
 buildBoardColumnToggles();
+renderRobotInfoTable();
 
 async function boot() {
   const { data: { session }, error } = await sb.auth.getSession();
