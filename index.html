@@ -44,6 +44,9 @@ body.modal-open{overflow:hidden}
 .column-toggle input{width:auto;margin:0}
 .status-control{display:flex;align-items:center;gap:5px;font-size:12px;color:#536b72;white-space:nowrap}
 .status-control select{font:inherit;border:1px solid #c9d9dc;border-radius:8px;padding:5px 8px;background:white;color:inherit}
+button.stat{appearance:none;display:block;width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer}
+button.stat:hover{border-color:#9bb8bb}
+button.stat[aria-pressed="true"]{box-shadow:0 0 0 2px var(--teal) inset}
 .board{display:grid;grid-template-columns:repeat(5,minmax(185px,1fr));gap:12px;overflow-x:auto;padding:2px 2px 10px}
 .board-column{min-height:240px;padding:11px;background:#f7fafb;border:1px solid var(--line);border-radius:14px}
 .board-column h3{margin:0 0 10px;font-size:15px}
@@ -87,12 +90,12 @@ body.modal-open{overflow:hidden}
 <h1>问题汇总</h1>
 <p class="intro">按创建日期查看记录；支持编辑问题、看板流转、展开查看详情和添加截图或视频。</p>
 <!-- 状态统计：显示各问题状态的数量。 -->
-<section class="stats" aria-label="当前结果统计">
-<div class="stat open"><span>新增问题</span><b id="openCount">0</b></div>
-<div class="stat working"><span>解决中</span><b id="workingCount">0</b></div>
-<div class="stat follow"><span>跟踪测试中</span><b id="followCount">0</b></div>
-<div class="stat paused"><span>暂停</span><b id="pausedCount">0</b></div>
-<div class="stat closed"><span>已解决 / 已关闭</span><b id="closedCount">0</b></div>
+<section class="stats" aria-label="当前结果统计，点击查看对应问题">
+<button class="stat open" type="button" data-category="open" aria-pressed="false"><span>新增问题</span><b id="openCount">0</b></button>
+<button class="stat working" type="button" data-category="working" aria-pressed="false"><span>解决中</span><b id="workingCount">0</b></button>
+<button class="stat follow" type="button" data-category="follow" aria-pressed="false"><span>跟踪测试中</span><b id="followCount">0</b></button>
+<button class="stat paused" type="button" data-category="paused" aria-pressed="false"><span>暂停</span><b id="pausedCount">0</b></button>
+<button class="stat closed" type="button" data-category="closed" aria-pressed="false"><span>已解决 / 已关闭</span><b id="closedCount">0</b></button>
 </section>
 <!-- 快速筛选：按日期切换问题列表。 -->
 <section class="filters" aria-label="问题筛选">
@@ -191,6 +194,7 @@ const tracked = new Set();
 let records = [];
 let latest = '';
 let viewMode = 'list';
+let selectedCategory = '';
 let fieldFilters = [];
 const groups = [['open','新增问题'],['working','解决中'],['follow','跟踪测试中'],['paused','暂停'],['closed','已解决 / 已关闭']];
 const statusOptions = ['待解决','修复中','跟进中','跟踪测试中','暂停','已解决','已关闭'];
@@ -626,24 +630,36 @@ function issueRow(issue) {
 }
 
 function render() {
-  const matches = records.filter(record => (!date.value || date.value === record.date) &&
+  const baseMatches = records.filter(record => (!date.value || date.value === record.date) &&
     fieldFilters.every(filter => matchesField(record,filter)));
-  byId('view').textContent = (date.value || '全部日期') + ' · ' + matches.length + ' 条问题' + (viewMode === 'board' ? ' · 看板' : '');
+  const matches = selectedCategory
+    ? baseMatches.filter(issue => category(issue) === selectedCategory)
+    : baseMatches;
+  const categoryLabel = selectedCategory
+    ? (groups.find(([key]) => key === selectedCategory)?.[1] || '')
+    : '';
+  byId('view').textContent = (date.value || '全部日期') + ' · ' + matches.length + ' 条问题' +
+    (selectedCategory ? ' · ' + categoryLabel : '') +
+    (viewMode === 'board' ? ' · 看板' : '');
   for (const [key] of groups) {
     const counter = byId(key + 'Count');
-    if (counter) counter.textContent = matches.filter(issue => category(issue) === key).length;
+    if (counter) counter.textContent = baseMatches.filter(issue => category(issue) === key).length;
   }
   if (viewMode === 'board') renderBoard(matches);
   else renderList(matches);
   for (const [id,value] of [['today',today],['latest',latest],['all','']]) {
     byId(id).setAttribute('aria-pressed',String(date.value === value));
   }
+  updateStatButtons();
 }
 
 function renderList(matches) {
   const output = byId('issues');
   output.replaceChildren();
-  for (const [key,label] of groups) {
+  const listedGroups = selectedCategory
+    ? groups.filter(([key]) => key === selectedCategory)
+    : groups;
+  for (const [key,label] of listedGroups) {
     const rows = matches.filter(issue => category(issue) === key);
     const panel = node('section',null,'panel ' + key);
     panel.append(node('h3',label + ' · ' + rows.length));
@@ -676,7 +692,8 @@ function boardCard(issue) {
 function renderBoard(matches) {
   const output = byId('issues');
   output.replaceChildren();
-  const visibleGroups = groups.filter(([key]) => visibleColumns.has(key));
+  const visibleGroups = groups.filter(([key]) =>
+    visibleColumns.has(key) && (!selectedCategory || key === selectedCategory));
   if (!visibleGroups.length) {
     output.append(node('p','请至少勾选一个要显示的看板列。','board-empty'));
     return;
@@ -692,6 +709,24 @@ function renderBoard(matches) {
     board.append(column);
   }
   output.append(board);
+}
+
+function updateStatButtons() {
+  document.querySelectorAll('.stat[data-category]').forEach(button => {
+    button.setAttribute('aria-pressed', String(button.dataset.category === selectedCategory));
+  });
+}
+
+function setCategory(categoryKey) {
+  selectedCategory = selectedCategory === categoryKey ? '' : categoryKey;
+  if (selectedCategory) {
+    viewMode = 'list';
+    byId('listView').setAttribute('aria-pressed','true');
+    byId('boardView').setAttribute('aria-pressed','false');
+    byId('boardColumnBar').hidden = true;
+  }
+  render();
+  byId('view').scrollIntoView({behavior:'smooth', block:'start'});
 }
 
 function setView(mode) {
@@ -717,8 +752,12 @@ byId('resetFilters').onclick = () => {
     input.disabled = false;
     empty.checked = false;
   }
+  selectedCategory = '';
   selectDate('');
 };
+document.querySelectorAll('.stat[data-category]').forEach(button => {
+  button.addEventListener('click', () => setCategory(button.dataset.category));
+});
 byId('listView').onclick = () => setView('list');
 byId('boardView').onclick = () => setView('board');
 byId('showAllColumns').onclick = () => {
@@ -873,6 +912,8 @@ async function boot() {
         tracked.clear();
         latest = '';
         date.value = '';
+        selectedCategory = '';
+        updateStatButtons();
         buildFieldFilters(false);
         byId('issues').replaceChildren();
         for (const [key] of groups) {
