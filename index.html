@@ -24,6 +24,10 @@ body.modal-open{overflow:hidden}
 body.drawer-open{overflow:hidden}
 .drawer-trigger{position:fixed;right:0;bottom:38px;z-index:70;border:0;border-right:0;border-radius:18px 0 0 18px;padding:14px 20px;background:var(--teal);color:white;font:inherit;font-weight:700;cursor:pointer;box-shadow:0 10px 30px rgba(9,40,45,.25)}
 .drawer-trigger:hover{background:#0d5149}
+.drawer-trigger-left{left:0;right:auto;border-radius:0 18px 18px 0}
+body.drawer-open .drawer-trigger{opacity:0;pointer-events:none}
+.drawer-left{left:0;right:auto;transform:translateX(-100%);box-shadow:12px 0 40px rgba(0,0,0,.2)}
+.drawer-left.open{transform:translateX(0)}
 .drawer-backdrop{position:fixed;inset:0;z-index:80;background:rgba(8,24,30,.45)}
 .drawer-backdrop[hidden]{display:none}
 .drawer{position:fixed;top:0;right:0;bottom:0;width:min(430px,92vw);z-index:90;background:white;box-shadow:-12px 0 40px rgba(0,0,0,.2);display:flex;flex-direction:column;transform:translateX(100%);visibility:hidden;transition:transform .25s ease,visibility .25s}
@@ -112,10 +116,7 @@ button.stat[aria-pressed="true"]{background:#e8f4f0;color:inherit;box-shadow:0 0
 <button class="stat paused" type="button" data-category="paused" aria-pressed="false"><span>暂停</span><b id="pausedCount">0</b></button>
 <button class="stat closed" type="button" data-category="closed" aria-pressed="false"><span>已解决 / 已关闭</span><b id="closedCount">0</b></button>
 </section>
-<section class="panel field-panel" aria-label="问题筛选字段">
-<div id="fieldFilters" class="field-grid"></div>
-<button id="resetFilters" type="button">清除全部筛选</button>
-</section>
+
 <div id="notice" class="notice" role="status"></div>
 
 <div class="view-toolbar">
@@ -135,6 +136,7 @@ button.stat[aria-pressed="true"]{background:#e8f4f0;color:inherit;box-shadow:0 0
 
 <h2 class="view" id="view"></h2>
 <div id="issues"></div>
+<button id="openFilters" class="drawer-trigger drawer-trigger-left" type="button" aria-controls="filterDrawer" aria-expanded="false">筛选</button>
 <button id="openNewIssue" class="drawer-trigger" type="button" aria-controls="newIssueDrawer" aria-expanded="false">＋ 新增问题</button>
 <div id="drawerBackdrop" class="drawer-backdrop" hidden></div>
 <aside id="newIssueDrawer" class="drawer" aria-hidden="true" aria-labelledby="newIssueDrawerTitle">
@@ -144,6 +146,16 @@ button.stat[aria-pressed="true"]{background:#e8f4f0;color:inherit;box-shadow:0 0
   </div>
   <div class="drawer-body">
     <form id="newIssueForm" class="new-issue-form"><label>问题描述<textarea name="title" required maxlength="500" placeholder="输入问题描述"></textarea></label><div class="field-grid"><label>机器狗编号<input name="device" maxlength="80"></label><label>优先级<select name="priority"><option>紧急</option><option>重要</option><option selected>一般</option><option>低</option></select></label><label>状态<select name="status"><option selected>待解决</option><option>修复中</option><option>跟进中</option><option>跟踪测试中</option><option>暂停</option><option>已解决</option><option>已关闭</option></select></label></div><label>截止日期<input name="dueDate" type="date"></label><button type="submit">新增问题</button></form>
+  </div>
+</aside>
+<aside id="filterDrawer" class="drawer drawer-left" aria-hidden="true" aria-labelledby="filterDrawerTitle">
+  <div class="drawer-head">
+    <h2 id="filterDrawerTitle">问题筛选</h2>
+    <button id="closeFilters" class="icon-btn" type="button" aria-label="关闭">×</button>
+  </div>
+  <div class="drawer-body">
+    <div id="fieldFilters" class="field-grid"></div>
+<button id="resetFilters" type="button">清除全部筛选</button>
   </div>
 </aside>
 </main>
@@ -488,8 +500,33 @@ async function changeStatus(issue, status) {
   if (ok) notice.textContent = '状态已更新：' + previous + ' → ' + status;
 }
 
+function openFilterDrawer() {
+  closeEdit();
+  closeNewIssueDrawer();
+  const drawer = byId('filterDrawer');
+  drawer.classList.add('open');
+  drawer.setAttribute('aria-hidden','false');
+  byId('drawerBackdrop').hidden = false;
+  byId('openFilters').setAttribute('aria-expanded','true');
+  document.body.classList.add('drawer-open');
+  byId('fieldFilters').querySelector('select,input')?.focus();
+}
+
+function closeFilterDrawer() {
+  const drawer = byId('filterDrawer');
+  if (!drawer) return;
+  drawer.classList.remove('open');
+  drawer.setAttribute('aria-hidden','true');
+  const backdrop = byId('drawerBackdrop');
+  if (backdrop) backdrop.hidden = true;
+  const trigger = byId('openFilters');
+  if (trigger) trigger.setAttribute('aria-expanded','false');
+  document.body.classList.remove('drawer-open');
+}
+
 function openNewIssueDrawer() {
   closeEdit();
+  closeFilterDrawer();
   const drawer = byId('newIssueDrawer');
   drawer.classList.add('open');
   drawer.setAttribute('aria-hidden','false');
@@ -538,6 +575,7 @@ function openEdit(issue) {
     }
   }
   closeNewIssueDrawer();
+  closeFilterDrawer();
   byId('editModal').hidden = false;
   document.body.classList.add('modal-open');
   form.elements.title.focus();
@@ -797,10 +835,16 @@ document.addEventListener('keydown', event => {
   if (event.key !== 'Escape') return;
   if (!byId('editModal').hidden) closeEdit();
   else if (byId('newIssueDrawer')?.classList.contains('open')) closeNewIssueDrawer();
+  else if (byId('filterDrawer')?.classList.contains('open')) closeFilterDrawer();
 });
 byId('openNewIssue').onclick = openNewIssueDrawer;
 byId('closeNewIssue').onclick = closeNewIssueDrawer;
-byId('drawerBackdrop').onclick = closeNewIssueDrawer;
+byId('openFilters').onclick = openFilterDrawer;
+byId('closeFilters').onclick = closeFilterDrawer;
+byId('drawerBackdrop').onclick = () => {
+  closeNewIssueDrawer();
+  closeFilterDrawer();
+};
 byId('editForm').onsubmit = async event => {
   event.preventDefault();
   const form = event.currentTarget;
@@ -952,6 +996,7 @@ async function boot() {
         }
         byId('view').textContent = '';
         closeNewIssueDrawer();
+        closeFilterDrawer();
         showAuth();
       }
     }, 0);
