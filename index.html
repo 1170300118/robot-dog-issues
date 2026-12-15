@@ -69,6 +69,15 @@ body.drawer-open .drawer-trigger,body.modal-open .drawer-trigger{opacity:0;point
 .robot-info-table .robot-edit-cell{padding:6px 8px}
 .robot-cell-input{width:100%;min-width:70px;padding:6px 8px;border:1px solid #c9d9dc;border-radius:7px;font:inherit;color:inherit;background:white}
 .robot-cell-notes{min-width:290px}
+.robot-edit-wrap{display:flex;align-items:center;gap:5px;min-width:0}
+.robot-edit-wrap .robot-color-input{width:26px;height:26px;padding:0;border:1px solid #c9d9dc;border-radius:6px;background:white;cursor:pointer;flex:0 0 auto}
+.robot-edit-wrap .robot-color-input:hover{border-color:#9bb8bb}
+.robot-info-table .robot-ops-cell{padding:5px 8px;white-space:nowrap}
+.robot-info-table th.robot-ops-head,.robot-info-table td.robot-ops-cell{position:sticky;right:0;z-index:2;background:white;box-shadow:-8px 0 12px -12px rgba(8,24,30,.35)}
+.robot-info-table th.robot-ops-head{background:#f5f9fa;z-index:3}
+.robot-info-table tbody tr:hover td.robot-ops-cell{background:#f8fbfb}
+.robot-info-table .robot-delete-row{color:#b23a3a;border-color:#e2c7c7;padding:5px 9px}
+.robot-info-table .robot-delete-row:hover{background:#fbeaea}
 .robot-tag{display:inline-block;padding:2px 9px;border-radius:999px;line-height:1.55;font-size:12px;background:#dff3fb;color:#256d91}
 .robot-tag.orange{background:#ffefdb;color:#9a651f}
 .robot-tag.yellow{background:#fff6c9;color:#7c6514}
@@ -290,6 +299,7 @@ button.stat[aria-pressed="true"]{background:#e8f4f0;color:inherit;box-shadow:0 0
       </div>
       <div class="robot-info-actions">
         <button id="editRobotInfo" type="button">编辑</button>
+        <button id="addRobotRow" type="button" hidden>＋ 新增一行</button>
         <button id="saveRobotInfo" type="button" class="next-action" hidden>保存修改</button>
         <button id="cancelRobotInfoEdit" type="button" hidden>取消</button>
         <button id="closeRobotInfo" class="icon-btn" type="button" aria-label="关闭">×</button>
@@ -311,6 +321,7 @@ button.stat[aria-pressed="true"]{background:#e8f4f0;color:inherit;box-shadow:0 0
             <th scope="col">遥控器版本</th>
             <th scope="col">机器狗所在位置</th>
             <th scope="col">备注</th>
+            <th scope="col" id="robotInfoOpsHead" class="robot-ops-head" hidden>操作</th>
           </tr>
         </thead>
         <tbody id="robotInfoBody"></tbody>
@@ -443,7 +454,13 @@ const ROBOT_INFO_BUCKET = 'issue-media';
 const ROBOT_INFO_PREFIX = 'robot-info';
 const ROBOT_INFO_FIELDS = ['name','power','main','comm','software','motorSoftware','motorVersion','legVersion','remoteVersion','location','notes'];
 const ROBOT_INFO_TAG_FIELDS = new Set(['power','main','comm','software','motorSoftware','motorVersion','legVersion','remoteVersion']);
-let robotInfoData = robotInfoRows.map(row => ({...row}));
+const ROBOT_TEXT_DEFAULT = '#142938';
+const ROBOT_TAG_TEXT_COLORS = {
+  blue: '#256d91', orange: '#9a651f', yellow: '#7c6514',
+  cyan: '#176d73', purple: '#544197', gray: '#53666d'
+};
+let robotInfoData = robotInfoRows.map(row => ({...row, colors: {}}));
+let robotInfoDraft = [];
 let robotInfoEditing = false;
 let robotInfoSaving = false;
 const BOARD_COLUMNS_KEY = 'robotIssueBoardColumnsV1';
@@ -587,11 +604,27 @@ function setRobotInfoStatus(message = '') {
 
 function setRobotInfoEditControls(editing) {
   byId('editRobotInfo').hidden = editing;
+  byId('addRobotRow').hidden = !editing;
   byId('saveRobotInfo').hidden = !editing;
   byId('cancelRobotInfoEdit').hidden = !editing;
 }
 
-function robotInfoCellInput(field, value) {
+function blankRobotInfoRow() {
+  const row = {colors: {}};
+  for (const field of ROBOT_INFO_FIELDS) row[field] = '';
+  return row;
+}
+
+function robotDefaultTextColor(field, value) {
+  if (value && ROBOT_INFO_TAG_FIELDS.has(field)) {
+    return ROBOT_TAG_TEXT_COLORS[robotTagTones[value] || 'blue'];
+  }
+  return ROBOT_TEXT_DEFAULT;
+}
+
+function robotInfoCellInput(field, value, color) {
+  const wrap = document.createElement('div');
+  wrap.className = 'robot-edit-wrap';
   const input = document.createElement('input');
   input.type = 'text';
   input.className = 'robot-cell-input' + (field === 'notes' ? ' robot-cell-notes' : '');
@@ -603,38 +636,80 @@ function robotInfoCellInput(field, value) {
     width += /[\u2E80-\u9FFF\uF900-\uFAFF\uFF00-\uFFEF]/.test(ch) ? 14 : 8;
   }
   input.style.width = Math.min(field === 'notes' ? 460 : 280, Math.max(70, width)) + 'px';
-  return input;
+  const swatch = document.createElement('input');
+  swatch.type = 'color';
+  swatch.className = 'robot-color-input';
+  swatch.dataset.colorField = field;
+  swatch.value = color || robotDefaultTextColor(field, value);
+  swatch.title = '修改文字颜色';
+  if (color) swatch.dataset.touched = '1';
+  input.style.color = swatch.value;
+  input.addEventListener('input', () => {
+    if (!swatch.dataset.touched && ROBOT_INFO_TAG_FIELDS.has(field)) {
+      swatch.value = robotDefaultTextColor(field, input.value);
+      input.style.color = swatch.value;
+    }
+  });
+  swatch.addEventListener('input', () => {
+    swatch.dataset.touched = '1';
+    input.style.color = swatch.value;
+  });
+  wrap.append(input, swatch);
+  return wrap;
 }
 
 function renderRobotInfoTable() {
   const body = byId('robotInfoBody');
   if (!body) return;
-  body.replaceChildren(...robotInfoData.map((row, index) => {
+  const rows = robotInfoEditing ? robotInfoDraft : robotInfoData;
+  const opsHead = byId('robotInfoOpsHead');
+  if (opsHead) opsHead.hidden = !robotInfoEditing;
+  body.replaceChildren(...rows.map((row, index) => {
     const tr = document.createElement('tr');
     tr.dataset.index = String(index);
     tr.append(node('td', String(index + 1), 'robot-row-num'));
     for (const field of ROBOT_INFO_FIELDS) {
       const td = document.createElement('td');
       const value = row[field] || '';
+      const color = row.colors?.[field] || '';
       if (robotInfoEditing) {
         td.className = 'robot-edit-cell' + (field === 'notes' ? ' robot-note' : '');
-        td.append(robotInfoCellInput(field, value));
+        td.append(robotInfoCellInput(field, value, color));
       } else if (ROBOT_INFO_TAG_FIELDS.has(field)) {
-        td.append(node('span', value, 'robot-tag ' + (robotTagTones[value] || 'blue')));
+        const tag = node('span', value, 'robot-tag ' + (robotTagTones[value] || 'blue'));
+        if (color) tag.style.color = color;
+        td.append(tag);
       } else {
         if (field === 'notes') td.className = 'robot-note';
         td.textContent = value;
+        if (color) td.style.color = color;
       }
       tr.append(td);
+    }
+    if (robotInfoEditing) {
+      const ops = node('td', '', 'robot-ops-cell');
+      const remove = node('button', '删除', 'small-btn robot-delete-row');
+      remove.type = 'button';
+      remove.dataset.deleteIndex = String(index);
+      ops.append(remove);
+      tr.append(ops);
     }
     return tr;
   }));
 }
 
 function normalizeRobotInfoRow(row) {
-  const normalized = {};
+  const normalized = {colors: {}};
   for (const field of ROBOT_INFO_FIELDS) {
     normalized[field] = typeof row?.[field] === 'string' ? row[field] : String(row?.[field] ?? '');
+  }
+  if (row && typeof row.colors === 'object') {
+    for (const field of ROBOT_INFO_FIELDS) {
+      const color = row.colors[field];
+      if (typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color)) {
+        normalized.colors[field] = color.toLowerCase();
+      }
+    }
   }
   return normalized;
 }
@@ -686,6 +761,7 @@ async function openRobotInfo() {
   closeNewIssueDrawer();
   closeFilterDrawer();
   robotInfoEditing = false;
+  robotInfoDraft = [];
   setRobotInfoEditControls(false);
   byId('editRobotInfo').disabled = true;
   setRobotInfoStatus('正在读取机器狗信息…');
@@ -711,18 +787,25 @@ function closeRobotInfo(force = false) {
   if (!force && robotInfoEditing && !window.confirm('修改尚未保存，确定关闭吗？')) return;
   modal.hidden = true;
   robotInfoEditing = false;
+  robotInfoDraft = [];
   setRobotInfoEditControls(false);
   setRobotInfoStatus('');
   document.body.classList.remove('modal-open');
 }
 
-function collectRobotInfoRows() {
-  const rows = robotInfoData.map(row => ({...row}));
+function syncRobotInfoDraftFromDom() {
+  const rows = robotInfoDraft;
   for (const tr of byId('robotInfoBody').querySelectorAll('tr')) {
     const index = Number(tr.dataset.index);
     if (!Number.isInteger(index) || !rows[index]) continue;
-    for (const element of tr.querySelectorAll('[data-field]')) {
-      rows[index][element.dataset.field] = element.value.trim();
+    rows[index].colors = rows[index].colors || {};
+    for (const field of ROBOT_INFO_FIELDS) {
+      const input = tr.querySelector('[data-field="' + field + '"]');
+      if (input) rows[index][field] = input.value.trim();
+      const swatch = tr.querySelector('[data-color-field="' + field + '"]');
+      if (!swatch) continue;
+      if (swatch.dataset.touched === '1') rows[index].colors[field] = swatch.value;
+      else delete rows[index].colors[field];
     }
   }
   return rows;
@@ -730,23 +813,47 @@ function collectRobotInfoRows() {
 
 function startRobotInfoEdit() {
   if (robotInfoSaving) return;
+  robotInfoDraft = robotInfoData.map(row => ({...row, colors: {...(row.colors || {})}}));
   robotInfoEditing = true;
   setRobotInfoEditControls(true);
-  setRobotInfoStatus('修改后请点击“保存修改”。');
+  setRobotInfoStatus('可新增/删除行；点击每个单元格右侧色块修改文字颜色。');
   renderRobotInfoTable();
 }
 
 function cancelRobotInfoEdit() {
   if (robotInfoSaving) return;
   robotInfoEditing = false;
+  robotInfoDraft = [];
   setRobotInfoEditControls(false);
   setRobotInfoStatus('');
   renderRobotInfoTable();
 }
 
+function addRobotInfoRow() {
+  if (!robotInfoEditing || robotInfoSaving) return;
+  syncRobotInfoDraftFromDom();
+  robotInfoDraft.push(blankRobotInfoRow());
+  renderRobotInfoTable();
+  setRobotInfoStatus('已新增一行，填写后点击“保存修改”。');
+  const firstInput = byId('robotInfoBody').querySelector('tr:last-child [data-field="name"]');
+  if (firstInput) firstInput.focus();
+}
+
+function deleteRobotInfoRow(index) {
+  if (!robotInfoEditing || robotInfoSaving) return;
+  syncRobotInfoDraftFromDom();
+  const row = robotInfoDraft[index];
+  if (!row) return;
+  const label = row.name ? '“' + row.name + '”' : '这一行';
+  if (!window.confirm('确定删除' + label + '吗？保存后生效。')) return;
+  robotInfoDraft.splice(index, 1);
+  renderRobotInfoTable();
+  setRobotInfoStatus('已删除一行，点击“保存修改”后生效。');
+}
+
 async function saveRobotInfoEdits() {
   if (robotInfoSaving) return;
-  const rows = collectRobotInfoRows();
+  const rows = syncRobotInfoDraftFromDom();
   if (rows.some(row => !row.name)) {
     setRobotInfoStatus('机器狗编号不能为空。');
     return;
@@ -754,10 +861,12 @@ async function saveRobotInfoEdits() {
   robotInfoSaving = true;
   byId('saveRobotInfo').disabled = true;
   byId('cancelRobotInfoEdit').disabled = true;
+  byId('addRobotRow').disabled = true;
   setRobotInfoStatus('保存中…');
   try {
     await persistRobotInfoData(rows);
-    robotInfoData = rows;
+    robotInfoData = rows.map(row => ({...row, colors: {...row.colors}}));
+    robotInfoDraft = [];
     robotInfoEditing = false;
     setRobotInfoEditControls(false);
     renderRobotInfoTable();
@@ -769,6 +878,7 @@ async function saveRobotInfoEdits() {
     robotInfoSaving = false;
     byId('saveRobotInfo').disabled = false;
     byId('cancelRobotInfoEdit').disabled = false;
+    byId('addRobotRow').disabled = false;
   }
 }
 
@@ -1511,8 +1621,14 @@ byId('mediaModal').onclick = event => {
 byId('openRobotInfo').onclick = openRobotInfo;
 byId('closeRobotInfo').onclick = () => closeRobotInfo();
 byId('editRobotInfo').onclick = startRobotInfoEdit;
+byId('addRobotRow').onclick = addRobotInfoRow;
 byId('saveRobotInfo').onclick = saveRobotInfoEdits;
 byId('cancelRobotInfoEdit').onclick = cancelRobotInfoEdit;
+byId('robotInfoBody').onclick = event => {
+  const button = event.target.closest('.robot-delete-row');
+  if (!button) return;
+  deleteRobotInfoRow(Number(button.dataset.deleteIndex));
+};
 byId('robotInfoModal').onclick = event => {
   if (event.target === event.currentTarget) closeRobotInfo();
 };
