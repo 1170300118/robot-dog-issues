@@ -32,7 +32,7 @@ body.modal-open{overflow:hidden}
 .modal textarea{width:100%;min-height:92px;resize:vertical}
 .modal .field-grid{margin:0}
 .form-actions{display:flex;justify-content:flex-end;gap:8px}
-.view-toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 12px}
+.view-toolbar{display:flex;align-items:center;justify-content:flex-end;gap:10px;margin:0 0 12px}
 .view-toolbar>span{font-size:13px;font-weight:700;color:#536b72}
 .view-switch{display:flex;gap:6px}
 .view-toolbar-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:flex-end}
@@ -111,7 +111,6 @@ button.stat[aria-pressed="true"]{background:#e8f4f0;color:inherit;box-shadow:0 0
 <div id="notice" class="notice" role="status"></div>
 <section class="issue-board" aria-label="问题操作"><section class="panel"><h2>新增问题</h2><form id="newIssueForm"><label>问题描述<textarea name="title" required maxlength="500" placeholder="输入问题描述"></textarea></label><div class="field-grid"><label>机器狗编号<input name="device" maxlength="80"></label><label>优先级<select name="priority"><option>紧急</option><option>重要</option><option selected>一般</option><option>低</option></select></label><label>状态<select name="status"><option selected>待解决</option><option>修复中</option><option>跟进中</option><option>跟踪测试中</option><option>暂停</option><option>已解决</option><option>已关闭</option></select></label></div><label>截止日期<input name="dueDate" type="date"></label><button type="submit">新增问题</button></form></section></section>
 <div class="view-toolbar">
-  <span>视图</span>
   <div class="view-toolbar-actions">
     <div class="view-switch" role="group" aria-label="视图切换">
       <button id="listView" type="button" aria-pressed="false">列表视图</button>
