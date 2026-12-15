@@ -63,6 +63,12 @@ body.drawer-open .drawer-trigger{opacity:0;pointer-events:none}
 .video-item video{background:#0b1b1f}
 .video-thumb{position:relative;border-radius:10px;overflow:hidden}
 .board-card .video-thumb{border-radius:7px}
+.image-item,.video-item{position:relative}
+.media-delete{position:absolute;top:5px;right:5px;z-index:3;width:25px;height:25px;border:0;border-radius:50%;background:rgba(8,24,30,.78);color:#fff;font-size:16px;line-height:1;display:grid;place-items:center;padding:0;cursor:pointer;opacity:.9}
+.media-delete:hover{background:#b23a3a;opacity:1}
+.media-delete:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.media-delete:disabled{opacity:.45;cursor:wait}
+.board-card .media-delete{width:22px;height:22px;font-size:14px;top:4px;right:4px}
 .play-badge{position:absolute;inset:0;border:0;border-radius:inherit;background:rgba(8,24,30,.12);cursor:pointer;display:grid;place-items:center;padding:0}
 .play-badge::before{content:'▶';display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:rgba(8,24,30,.78);color:#fff;font-size:11px;padding-left:2px}
 .play-badge:hover{background:rgba(8,24,30,.28)}
@@ -533,7 +539,7 @@ async function showMedia(issue, media, options = {}) {
       download.download = row.file_name;
       download.title = row.file_name;
       figure.title = row.file_name;
-      figure.append(preview, download);
+      figure.append(preview, download, mediaDeleteButton(row));
       media.append(figure);
     }
   } catch (error) {
@@ -668,15 +674,58 @@ function videoBlock(issue, compact = false) {
         player.play().catch(() => {});
       };
       thumb.append(play);
-      figure.append(thumb);
+      figure.append(thumb,mediaDeleteButton(video));
     } else {
       player.controls = true;
-      figure.append(player);
+      figure.append(player,mediaDeleteButton(video));
     }
     grid.append(figure);
   }
   block.append(grid);
   return block;
+}
+
+function mediaDeleteButton(attachment) {
+  const isVideo = String(attachment.mime_type || '').startsWith('video/');
+  const button = node('button','×','media-delete');
+  button.type = 'button';
+  button.title = isVideo ? '删除视频' : '删除图片';
+  button.setAttribute('aria-label', isVideo ? '删除视频' : '删除图片');
+  button.onclick = event => {
+    event.preventDefault();
+    event.stopPropagation();
+    deleteMediaAttachment(attachment,button);
+  };
+  return button;
+}
+
+async function deleteMediaAttachment(attachment,button) {
+  const isVideo = String(attachment.mime_type || '').startsWith('video/');
+  const kind = isVideo ? '视频' : '图片';
+  if (!confirm('确定删除这' + (isVideo ? '个视频' : '张图片') + '吗？')) return;
+  button.disabled = true;
+  try {
+    const { error: dbError } = await sb
+      .from('issue_attachments')
+      .delete()
+      .eq('id', attachment.id);
+    if (dbError) throw dbError;
+    const { error: storageError } = await sb.storage
+      .from('issue-media')
+      .remove([attachment.storage_path]);
+    if (storageError) console.error('附件文件清理失败', storageError);
+    notice.textContent = kind + '已删除。';
+    if (isVideo) await loadVideoIndex();
+    else await loadImageIndex();
+    render();
+    if (!byId('mediaModal').hidden && mediaIssue) {
+      await showMedia(mediaIssue,byId('mediaList'));
+    }
+  } catch (error) {
+    console.error(error);
+    notice.textContent = kind + '删除失败，请检查登录状态或网络。';
+    button.disabled = false;
+  }
 }
 
 function imageBlock(issue) {
@@ -697,7 +746,7 @@ function imageBlock(issue) {
     preview.loading = 'lazy';
     link.append(preview);
     figure.title = image.file_name || '图片';
-    figure.append(link);
+    figure.append(link,mediaDeleteButton(image));
     grid.append(figure);
   }
   block.append(grid);
