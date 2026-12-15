@@ -24,7 +24,6 @@ body.modal-open{overflow:hidden}
 body.drawer-open{overflow:hidden}
 .drawer-trigger{position:fixed;right:0;bottom:38px;z-index:70;border:0;border-right:0;border-radius:18px 0 0 18px;padding:14px 20px;background:var(--teal);color:white;font:inherit;font-weight:700;cursor:pointer;box-shadow:0 10px 30px rgba(9,40,45,.25)}
 .drawer-trigger:hover{background:#0d5149}
-.drawer-trigger-left{left:0;right:auto;border-radius:0 18px 18px 0}
 body.drawer-open .drawer-trigger{opacity:0;pointer-events:none}
 .drawer-left{left:0;right:auto;transform:translateX(-100%);box-shadow:12px 0 40px rgba(0,0,0,.2)}
 .drawer-left.open{transform:translateX(0)}
@@ -121,6 +120,7 @@ button.stat[aria-pressed="true"]{background:#e8f4f0;color:inherit;box-shadow:0 0
 
 <div class="view-toolbar">
   <div class="view-toolbar-actions">
+    <button id="openFilters" type="button" aria-controls="filterDrawer" aria-expanded="false">筛选</button>
     <div class="view-switch" role="group" aria-label="视图切换">
       <button id="listView" type="button" aria-pressed="false">列表视图</button>
       <button id="boardView" type="button" aria-pressed="true">看板视图</button>
@@ -136,7 +136,6 @@ button.stat[aria-pressed="true"]{background:#e8f4f0;color:inherit;box-shadow:0 0
 
 <h2 class="view" id="view"></h2>
 <div id="issues"></div>
-<button id="openFilters" class="drawer-trigger drawer-trigger-left" type="button" aria-controls="filterDrawer" aria-expanded="false">筛选</button>
 <button id="openNewIssue" class="drawer-trigger" type="button" aria-controls="newIssueDrawer" aria-expanded="false">＋ 新增问题</button>
 <div id="drawerBackdrop" class="drawer-backdrop" hidden></div>
 <aside id="newIssueDrawer" class="drawer" aria-hidden="true" aria-labelledby="newIssueDrawerTitle">
