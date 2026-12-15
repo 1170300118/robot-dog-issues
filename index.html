@@ -467,10 +467,11 @@ async function showMedia(issue, media) {
       if (media.closest('.modal')) media.append(node('p','还没有截图或视频。','empty'));
       return;
     }
-    for (const row of files) {
-      const { data: signed, error: signError } = await sb.storage
-        .from('issue-media')
-        .createSignedUrl(row.storage_path, 3600);
+    const signedResults = await Promise.all(files.map(row =>
+      sb.storage.from('issue-media').createSignedUrl(row.storage_path, 3600)));
+    for (let index = 0; index < files.length; index++) {
+      const row = files[index];
+      const { data: signed, error: signError } = signedResults[index];
       if (signError) throw signError;
       const figure = node('figure');
       const preview = node(String(row.mime_type || '').startsWith('image/') ? 'img' : 'video');
