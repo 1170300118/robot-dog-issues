@@ -21,6 +21,21 @@ main{width:min(1120px,92%);margin:38px auto 60px}h1{font-size:clamp(34px,6vw,52p
 .stat.closed,.panel.closed{border-color:#288456}
 /* --- issue editing + kanban view --- */
 body.modal-open{overflow:hidden}
+body.drawer-open{overflow:hidden}
+.drawer-trigger{position:fixed;right:0;bottom:38px;z-index:70;border:0;border-right:0;border-radius:18px 0 0 18px;padding:14px 20px;background:var(--teal);color:white;font:inherit;font-weight:700;cursor:pointer;box-shadow:0 10px 30px rgba(9,40,45,.25)}
+.drawer-trigger:hover{background:#0d5149}
+.drawer-backdrop{position:fixed;inset:0;z-index:80;background:rgba(8,24,30,.45)}
+.drawer-backdrop[hidden]{display:none}
+.drawer{position:fixed;top:0;right:0;bottom:0;width:min(430px,92vw);z-index:90;background:white;box-shadow:-12px 0 40px rgba(0,0,0,.2);display:flex;flex-direction:column;transform:translateX(100%);visibility:hidden;transition:transform .25s ease,visibility .25s}
+.drawer.open{transform:translateX(0);visibility:visible}
+.drawer-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:18px 20px;border-bottom:1px solid var(--line)}
+.drawer-head h2{margin:0;font-size:20px}
+.drawer-body{flex:1;padding:18px 20px;overflow-y:auto}
+.drawer .new-issue-form{display:grid;gap:10px}
+.drawer .new-issue-form label{display:grid;gap:4px;font-size:13px;font-weight:bold}
+.drawer .new-issue-form textarea{min-height:110px;resize:vertical}
+.drawer .field-grid{margin:0}
+
 .modal[hidden]{display:none}
 .modal{position:fixed;inset:0;z-index:100;display:grid;place-items:center;padding:18px;background:rgba(8,24,30,.55)}
 .modal-card{width:min(760px,100%);max-height:90vh;overflow:auto;background:white;border-radius:16px;padding:20px;box-shadow:0 24px 80px rgba(0,0,0,.28)}
@@ -102,7 +117,7 @@ button.stat[aria-pressed="true"]{background:#e8f4f0;color:inherit;box-shadow:0 0
 <button id="resetFilters" type="button">清除全部筛选</button>
 </section>
 <div id="notice" class="notice" role="status"></div>
-<section class="issue-board" aria-label="问题操作"><section class="panel"><h2>新增问题</h2><form id="newIssueForm"><label>问题描述<textarea name="title" required maxlength="500" placeholder="输入问题描述"></textarea></label><div class="field-grid"><label>机器狗编号<input name="device" maxlength="80"></label><label>优先级<select name="priority"><option>紧急</option><option>重要</option><option selected>一般</option><option>低</option></select></label><label>状态<select name="status"><option selected>待解决</option><option>修复中</option><option>跟进中</option><option>跟踪测试中</option><option>暂停</option><option>已解决</option><option>已关闭</option></select></label></div><label>截止日期<input name="dueDate" type="date"></label><button type="submit">新增问题</button></form></section></section>
+
 <div class="view-toolbar">
   <div class="view-toolbar-actions">
     <div class="view-switch" role="group" aria-label="视图切换">
@@ -120,6 +135,17 @@ button.stat[aria-pressed="true"]{background:#e8f4f0;color:inherit;box-shadow:0 0
 
 <h2 class="view" id="view"></h2>
 <div id="issues"></div>
+<button id="openNewIssue" class="drawer-trigger" type="button" aria-controls="newIssueDrawer" aria-expanded="false">＋ 新增问题</button>
+<div id="drawerBackdrop" class="drawer-backdrop" hidden></div>
+<aside id="newIssueDrawer" class="drawer" aria-hidden="true" aria-labelledby="newIssueDrawerTitle">
+  <div class="drawer-head">
+    <h2 id="newIssueDrawerTitle">新增问题</h2>
+    <button id="closeNewIssue" class="icon-btn" type="button" aria-label="关闭">×</button>
+  </div>
+  <div class="drawer-body">
+    <form id="newIssueForm" class="new-issue-form"><label>问题描述<textarea name="title" required maxlength="500" placeholder="输入问题描述"></textarea></label><div class="field-grid"><label>机器狗编号<input name="device" maxlength="80"></label><label>优先级<select name="priority"><option>紧急</option><option>重要</option><option selected>一般</option><option>低</option></select></label><label>状态<select name="status"><option selected>待解决</option><option>修复中</option><option>跟进中</option><option>跟踪测试中</option><option>暂停</option><option>已解决</option><option>已关闭</option></select></label></div><label>截止日期<input name="dueDate" type="date"></label><button type="submit">新增问题</button></form>
+  </div>
+</aside>
 </main>
 <div id="authScreen" class="modal auth-screen">
   <div class="modal-card auth-card" role="dialog" aria-modal="true" aria-labelledby="authHeading">
@@ -462,6 +488,29 @@ async function changeStatus(issue, status) {
   if (ok) notice.textContent = '状态已更新：' + previous + ' → ' + status;
 }
 
+function openNewIssueDrawer() {
+  closeEdit();
+  const drawer = byId('newIssueDrawer');
+  drawer.classList.add('open');
+  drawer.setAttribute('aria-hidden','false');
+  byId('drawerBackdrop').hidden = false;
+  byId('openNewIssue').setAttribute('aria-expanded','true');
+  document.body.classList.add('drawer-open');
+  byId('newIssueForm').elements.title.focus();
+}
+
+function closeNewIssueDrawer() {
+  const drawer = byId('newIssueDrawer');
+  if (!drawer) return;
+  drawer.classList.remove('open');
+  drawer.setAttribute('aria-hidden','true');
+  const backdrop = byId('drawerBackdrop');
+  if (backdrop) backdrop.hidden = true;
+  const trigger = byId('openNewIssue');
+  if (trigger) trigger.setAttribute('aria-expanded','false');
+  document.body.classList.remove('drawer-open');
+}
+
 function openEdit(issue) {
   const form = byId('editForm');
   const values = {
@@ -488,6 +537,7 @@ function openEdit(issue) {
       element.value = value;
     }
   }
+  closeNewIssueDrawer();
   byId('editModal').hidden = false;
   document.body.classList.add('modal-open');
   form.elements.title.focus();
@@ -744,8 +794,13 @@ byId('editModal').onclick = event => {
   if (event.target === event.currentTarget) closeEdit();
 };
 document.addEventListener('keydown', event => {
-  if (event.key === 'Escape' && !byId('editModal').hidden) closeEdit();
+  if (event.key !== 'Escape') return;
+  if (!byId('editModal').hidden) closeEdit();
+  else if (byId('newIssueDrawer')?.classList.contains('open')) closeNewIssueDrawer();
 });
+byId('openNewIssue').onclick = openNewIssueDrawer;
+byId('closeNewIssue').onclick = closeNewIssueDrawer;
+byId('drawerBackdrop').onclick = closeNewIssueDrawer;
 byId('editForm').onsubmit = async event => {
   event.preventDefault();
   const form = event.currentTarget;
@@ -806,6 +861,7 @@ byId('newIssueForm').onsubmit = async event => {
       tracked: false
     });
     if (error) throw error;
+    closeNewIssueDrawer();
     form.reset();
     notice.textContent = '问题已新增。';
     await loadIssues();
@@ -895,6 +951,7 @@ async function boot() {
           if (counter) counter.textContent = '0';
         }
         byId('view').textContent = '';
+        closeNewIssueDrawer();
         showAuth();
       }
     }, 0);
