@@ -102,7 +102,7 @@ button.stat[aria-pressed="true"]{background:#e8f4f0;color:inherit;box-shadow:0 0
 <button id="resetFilters" type="button">清除全部筛选</button>
 </section>
 <div id="notice" class="notice" role="status"></div>
-<section class="issue-board" aria-label="问题操作"><section class="panel"><h2>新增问题</h2><form id="newIssueForm"><label>问题描述<textarea name="title" required maxlength="500" placeholder="输入问题描述"></textarea></label><div class="field-grid"><label>机器狗编号<input name="device" maxlength="80"></label><label>优先级<select name="priority"><option selected>P</option></select></label><label>状态<select name="status"><option selected>待解决</option><option>修复中</option><option>跟进中</option><option>跟踪测试中</option><option>暂停</option><option>已解决</option><option>已关闭</option></select></label></div><label>截止日期<input name="dueDate" type="date"></label><button type="submit">新增问题</button></form></section></section>
+<section class="issue-board" aria-label="问题操作"><section class="panel"><h2>新增问题</h2><form id="newIssueForm"><label>问题描述<textarea name="title" required maxlength="500" placeholder="输入问题描述"></textarea></label><div class="field-grid"><label>机器狗编号<input name="device" maxlength="80"></label><label>优先级<select name="priority"><option>紧急</option><option>重要</option><option selected>一般</option><option>低</option></select></label><label>状态<select name="status"><option selected>待解决</option><option>修复中</option><option>跟进中</option><option>跟踪测试中</option><option>暂停</option><option>已解决</option><option>已关闭</option></select></label></div><label>截止日期<input name="dueDate" type="date"></label><button type="submit">新增问题</button></form></section></section>
 <div class="view-toolbar">
   <div class="view-toolbar-actions">
     <div class="view-switch" role="group" aria-label="视图切换">
@@ -148,7 +148,7 @@ button.stat[aria-pressed="true"]{background:#e8f4f0;color:inherit;box-shadow:0 0
       <label>问题描述<textarea name="title" required maxlength="500"></textarea></label>
       <div class="field-grid">
         <label>机器狗编号<input name="device" maxlength="80"></label>
-        <label>优先级<select name="priority"><option>P</option></select></label>
+        <label>优先级<select name="priority"><option>紧急</option><option>重要</option><option>一般</option><option>低</option></select></label>
         <label>状态<select name="status">
           <option>待解决</option><option>修复中</option><option>跟踪测试中</option>
           <option>暂停</option><option>已解决</option><option>已关闭</option>
