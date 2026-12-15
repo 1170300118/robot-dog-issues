@@ -97,13 +97,6 @@ button.stat[aria-pressed="true"]{background:#e8f4f0;color:inherit;box-shadow:0 0
 <button class="stat paused" type="button" data-category="paused" aria-pressed="false"><span>暂停</span><b id="pausedCount">0</b></button>
 <button class="stat closed" type="button" data-category="closed" aria-pressed="false"><span>已解决 / 已关闭</span><b id="closedCount">0</b></button>
 </section>
-<!-- 快速筛选：按日期切换问题列表。 -->
-<section class="filters" aria-label="问题筛选">
-<label>创建日期<input id="date" type="date"></label>
-<button id="today" type="button">今天</button>
-<button id="latest" type="button">最近记录</button>
-<button id="all" type="button">全部日期</button>
-</section>
 <section class="panel field-panel" aria-label="问题筛选字段">
 <div id="fieldFilters" class="field-grid"></div>
 <button id="resetFilters" type="button">清除全部筛选</button>
@@ -186,12 +179,10 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
 const byId = id => document.getElementById(id);
 const today = new Intl.DateTimeFormat('sv-SE', {timeZone:'Asia/Shanghai'}).format(new Date());
-const date = byId('date');
 const notice = byId('notice');
 const expanded = new Set();
 const tracked = new Set();
 let records = [];
-let latest = '';
 let viewMode = 'board';
 let selectedCategory = '';
 let fieldFilters = [];
@@ -224,8 +215,7 @@ const fieldFilterDefs = [
   ['device','机器狗编号','device'],
   ['status','状态','select'],
   ['owner','负责人','select'],
-  ['created','创建时间'],
-  ['parent','关联记录']
+  ['created','创建时间']
 ];
 
 function buildFieldFilters(preserve = false) {
@@ -399,7 +389,6 @@ async function loadIssues() {
     }));
     tracked.clear();
     records.forEach(issue => { if (issue.tracked) tracked.add(issue.id); });
-    latest = records[0]?.date || '';
     buildFieldFilters(true);
     render();
   } catch (error) {
@@ -629,7 +618,7 @@ function issueRow(issue) {
 }
 
 function render() {
-  const baseMatches = records.filter(record => (!date.value || date.value === record.date) &&
+  const baseMatches = records.filter(record =>
     fieldFilters.every(filter => matchesField(record,filter)));
   const matches = selectedCategory
     ? baseMatches.filter(issue => category(issue) === selectedCategory)
@@ -637,7 +626,7 @@ function render() {
   const categoryLabel = selectedCategory
     ? (groups.find(([key]) => key === selectedCategory)?.[1] || '')
     : '';
-  byId('view').textContent = (date.value || '全部日期') + ' · ' + matches.length + ' 条问题' +
+  byId('view').textContent = matches.length + ' 条问题' +
     (selectedCategory ? ' · ' + categoryLabel : '') +
     (viewMode === 'board' ? ' · 看板' : '');
   for (const [key] of groups) {
@@ -646,9 +635,6 @@ function render() {
   }
   if (viewMode === 'board') renderBoard(matches);
   else renderList(matches);
-  for (const [id,value] of [['today',today],['latest',latest],['all','']]) {
-    byId(id).setAttribute('aria-pressed',String(date.value === value));
-  }
   updateStatButtons();
 }
 
@@ -665,7 +651,7 @@ function renderList(matches) {
     if (!rows.length) panel.append(node('p','当前筛选下暂无记录。','empty'));
     let previous;
     for (const issue of rows) {
-      if (!date.value && previous !== issue.date) panel.append(node('h4',issue.date));
+      if (previous !== issue.date) panel.append(node('h4',issue.date));
       panel.append(issueRow(issue));
       previous = issue.date;
     }
@@ -736,15 +722,6 @@ function setView(mode) {
   render();
 }
 
-function selectDate(value) {
-  date.value = value;
-  render();
-}
-
-date.addEventListener('change',render);
-byId('today').onclick = () => selectDate(today);
-byId('latest').onclick = () => selectDate(latest || '');
-byId('all').onclick = () => selectDate('');
 byId('resetFilters').onclick = () => {
   for (const {input,empty} of fieldFilters) {
     input.value = '';
@@ -752,7 +729,7 @@ byId('resetFilters').onclick = () => {
     empty.checked = false;
   }
   selectedCategory = '';
-  selectDate('');
+  render();
 };
 document.querySelectorAll('.stat[data-category]').forEach(button => {
   button.addEventListener('click', () => setCategory(button.dataset.category));
@@ -909,8 +886,6 @@ async function boot() {
       } else {
         records = [];
         tracked.clear();
-        latest = '';
-        date.value = '';
         selectedCategory = '';
         viewMode = 'board';
         byId('listView').setAttribute('aria-pressed','false');
