@@ -54,6 +54,9 @@ body.drawer-open .drawer-trigger,body.modal-open .drawer-trigger{opacity:0;point
 .robot-info-card{width:min(1900px,calc(100vw - 36px));max-height:92vh;padding:20px;display:flex;flex-direction:column;overflow:hidden}
 .robot-info-card .modal-head{align-items:flex-start;flex:0 0 auto;margin-bottom:12px}
 .robot-info-sub{margin:4px 0 0;color:#536b72;font-size:13px}
+.robot-info-status{min-height:1.2em;margin:6px 0 0;color:#536b72;font-size:12px}
+.robot-info-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+.robot-info-actions > button:not(.icon-btn){padding:7px 12px}
 .robot-info-table-wrap{flex:1;min-height:0;overflow:auto;border:1px solid var(--line);border-radius:12px;background:white}
 .robot-info-table{border-collapse:separate;border-spacing:0;width:100%;min-width:1760px;font-size:13px}
 .robot-info-table th,.robot-info-table td{padding:9px 11px;text-align:left;vertical-align:middle;border-bottom:1px solid #e4edef;border-right:1px solid #edf3f4;white-space:nowrap}
@@ -63,6 +66,9 @@ body.drawer-open .drawer-trigger,body.modal-open .drawer-trigger{opacity:0;point
 .robot-info-table tbody tr:hover td{background:#f8fbfb}
 .robot-info-table .robot-row-num{width:42px;text-align:center;color:#8a9da2;font-variant-numeric:tabular-nums}
 .robot-info-table .robot-note{white-space:normal;min-width:270px;max-width:380px;overflow-wrap:anywhere}
+.robot-info-table .robot-edit-cell{padding:6px 8px}
+.robot-cell-input{width:100%;min-width:70px;padding:6px 8px;border:1px solid #c9d9dc;border-radius:7px;font:inherit;color:inherit;background:white}
+.robot-cell-notes{min-width:290px}
 .robot-tag{display:inline-block;padding:2px 9px;border-radius:999px;line-height:1.55;font-size:12px;background:#dff3fb;color:#256d91}
 .robot-tag.orange{background:#ffefdb;color:#9a651f}
 .robot-tag.yellow{background:#fff6c9;color:#7c6514}
@@ -280,8 +286,14 @@ button.stat[aria-pressed="true"]{background:#e8f4f0;color:inherit;box-shadow:0 0
       <div>
         <h2 id="robotInfoHeading">机器狗信息</h2>
         <p class="robot-info-sub">机器狗版本、配置与存放位置</p>
+        <p id="robotInfoMessage" class="robot-info-status" role="status"></p>
       </div>
-      <button id="closeRobotInfo" class="icon-btn" type="button" aria-label="关闭">×</button>
+      <div class="robot-info-actions">
+        <button id="editRobotInfo" type="button">编辑</button>
+        <button id="saveRobotInfo" type="button" class="next-action" hidden>保存修改</button>
+        <button id="cancelRobotInfoEdit" type="button" hidden>取消</button>
+        <button id="closeRobotInfo" class="icon-btn" type="button" aria-label="关闭">×</button>
+      </div>
     </div>
     <div class="robot-info-table-wrap">
       <table class="robot-info-table">
@@ -427,6 +439,13 @@ const robotTagTones = {
   '不防水8115':'orange', '防水8115':'cyan', '版本2':'orange', '防水版':'cyan',
   '新版':'orange', '老版':'blue'
 };
+const ROBOT_INFO_BUCKET = 'issue-media';
+const ROBOT_INFO_PREFIX = 'robot-info';
+const ROBOT_INFO_FIELDS = ['name','power','main','comm','software','motorSoftware','motorVersion','legVersion','remoteVersion','location','notes'];
+const ROBOT_INFO_TAG_FIELDS = new Set(['power','main','comm','software','motorSoftware','motorVersion','legVersion','remoteVersion']);
+let robotInfoData = robotInfoRows.map(row => ({...row}));
+let robotInfoEditing = false;
+let robotInfoSaving = false;
 const BOARD_COLUMNS_KEY = 'robotIssueBoardColumnsV1';
 const visibleColumns = new Set(groups.map(([key]) => key));
 try {
@@ -561,40 +580,196 @@ function node(tag, value, className) {
   return element;
 }
 
+function setRobotInfoStatus(message = '') {
+  const status = byId('robotInfoMessage');
+  if (status) status.textContent = message;
+}
+
+function setRobotInfoEditControls(editing) {
+  byId('editRobotInfo').hidden = editing;
+  byId('saveRobotInfo').hidden = !editing;
+  byId('cancelRobotInfoEdit').hidden = !editing;
+}
+
+function robotInfoCellInput(field, value) {
+  const input = document.createElement('input');
+  input.type = 'text';
+  input.className = 'robot-cell-input' + (field === 'notes' ? ' robot-cell-notes' : '');
+  input.dataset.field = field;
+  input.value = value;
+  input.title = value;
+  let width = 22;
+  for (const ch of String(value || '')) {
+    width += /[\u2E80-\u9FFF\uF900-\uFAFF\uFF00-\uFFEF]/.test(ch) ? 14 : 8;
+  }
+  input.style.width = Math.min(field === 'notes' ? 460 : 280, Math.max(70, width)) + 'px';
+  return input;
+}
+
 function renderRobotInfoTable() {
   const body = byId('robotInfoBody');
   if (!body) return;
-  const tagFields = ['power','main','comm','software','motorSoftware','motorVersion','legVersion','remoteVersion'];
-  body.replaceChildren(...robotInfoRows.map((row, index) => {
+  body.replaceChildren(...robotInfoData.map((row, index) => {
     const tr = document.createElement('tr');
+    tr.dataset.index = String(index);
     tr.append(node('td', String(index + 1), 'robot-row-num'));
-    tr.append(node('td', row.name));
-    for (const field of tagFields) {
+    for (const field of ROBOT_INFO_FIELDS) {
       const td = document.createElement('td');
       const value = row[field] || '';
-      td.append(node('span', value, 'robot-tag ' + (robotTagTones[value] || 'blue')));
+      if (robotInfoEditing) {
+        td.className = 'robot-edit-cell' + (field === 'notes' ? ' robot-note' : '');
+        td.append(robotInfoCellInput(field, value));
+      } else if (ROBOT_INFO_TAG_FIELDS.has(field)) {
+        td.append(node('span', value, 'robot-tag ' + (robotTagTones[value] || 'blue')));
+      } else {
+        if (field === 'notes') td.className = 'robot-note';
+        td.textContent = value;
+      }
       tr.append(td);
     }
-    tr.append(node('td', row.location));
-    tr.append(node('td', row.notes, 'robot-note'));
     return tr;
   }));
 }
 
-function openRobotInfo() {
+function normalizeRobotInfoRow(row) {
+  const normalized = {};
+  for (const field of ROBOT_INFO_FIELDS) {
+    normalized[field] = typeof row?.[field] === 'string' ? row[field] : String(row?.[field] ?? '');
+  }
+  return normalized;
+}
+
+async function loadRobotInfoData() {
+  const { data: files, error } = await sb.storage
+    .from(ROBOT_INFO_BUCKET)
+    .list(ROBOT_INFO_PREFIX, { limit: 1000 });
+  if (error) throw error;
+  const latest = (files || [])
+    .filter(file => /\.json$/i.test(file.name))
+    .sort((a, b) => b.name.localeCompare(a.name))[0];
+  if (!latest) return false;
+  const { data: blob, error: downloadError } = await sb.storage
+    .from(ROBOT_INFO_BUCKET)
+    .download(`${ROBOT_INFO_PREFIX}/${latest.name}`);
+  if (downloadError) throw downloadError;
+  const parsed = JSON.parse(await blob.text());
+  if (!Array.isArray(parsed)) throw new Error('机器狗信息格式不正确。');
+  robotInfoData = parsed.map(normalizeRobotInfoRow);
+  return true;
+}
+
+async function persistRobotInfoData(rows) {
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  const fileName = `robot-config-${stamp}.json`;
+  const path = `${ROBOT_INFO_PREFIX}/${fileName}`;
+  const blob = new Blob([JSON.stringify(rows, null, 2)], { type: 'application/json' });
+  const { error } = await sb.storage
+    .from(ROBOT_INFO_BUCKET)
+    .upload(path, blob, { contentType: 'application/json', upsert: false });
+  if (error) throw error;
+  try {
+    const { data: files } = await sb.storage
+      .from(ROBOT_INFO_BUCKET)
+      .list(ROBOT_INFO_PREFIX, { limit: 1000 });
+    const oldPaths = (files || [])
+      .filter(file => /\.json$/i.test(file.name) && file.name < fileName)
+      .map(file => `${ROBOT_INFO_PREFIX}/${file.name}`);
+    if (oldPaths.length) await sb.storage.from(ROBOT_INFO_BUCKET).remove(oldPaths);
+  } catch (cleanupError) {
+    console.warn('清理旧版本机器狗信息失败', cleanupError);
+  }
+}
+
+async function openRobotInfo() {
   closeEdit();
   closeMediaModal();
   closeNewIssueDrawer();
   closeFilterDrawer();
+  robotInfoEditing = false;
+  setRobotInfoEditControls(false);
+  byId('editRobotInfo').disabled = true;
+  setRobotInfoStatus('正在读取机器狗信息…');
+  renderRobotInfoTable();
   byId('robotInfoModal').hidden = false;
   document.body.classList.add('modal-open');
+  try {
+    const loaded = await loadRobotInfoData();
+    if (!byId('robotInfoModal').hidden) renderRobotInfoTable();
+    setRobotInfoStatus(loaded ? '' : '当前未找到云端记录，显示默认数据。');
+  } catch (error) {
+    console.error(error);
+    if (!byId('robotInfoModal').hidden) renderRobotInfoTable();
+    setRobotInfoStatus('读取云端数据失败，当前显示默认数据。');
+  } finally {
+    byId('editRobotInfo').disabled = false;
+  }
 }
 
-function closeRobotInfo() {
+function closeRobotInfo(force = false) {
   const modal = byId('robotInfoModal');
   if (!modal) return;
+  if (!force && robotInfoEditing && !window.confirm('修改尚未保存，确定关闭吗？')) return;
   modal.hidden = true;
+  robotInfoEditing = false;
+  setRobotInfoEditControls(false);
+  setRobotInfoStatus('');
   document.body.classList.remove('modal-open');
+}
+
+function collectRobotInfoRows() {
+  const rows = robotInfoData.map(row => ({...row}));
+  for (const tr of byId('robotInfoBody').querySelectorAll('tr')) {
+    const index = Number(tr.dataset.index);
+    if (!Number.isInteger(index) || !rows[index]) continue;
+    for (const element of tr.querySelectorAll('[data-field]')) {
+      rows[index][element.dataset.field] = element.value.trim();
+    }
+  }
+  return rows;
+}
+
+function startRobotInfoEdit() {
+  if (robotInfoSaving) return;
+  robotInfoEditing = true;
+  setRobotInfoEditControls(true);
+  setRobotInfoStatus('修改后请点击“保存修改”。');
+  renderRobotInfoTable();
+}
+
+function cancelRobotInfoEdit() {
+  if (robotInfoSaving) return;
+  robotInfoEditing = false;
+  setRobotInfoEditControls(false);
+  setRobotInfoStatus('');
+  renderRobotInfoTable();
+}
+
+async function saveRobotInfoEdits() {
+  if (robotInfoSaving) return;
+  const rows = collectRobotInfoRows();
+  if (rows.some(row => !row.name)) {
+    setRobotInfoStatus('机器狗编号不能为空。');
+    return;
+  }
+  robotInfoSaving = true;
+  byId('saveRobotInfo').disabled = true;
+  byId('cancelRobotInfoEdit').disabled = true;
+  setRobotInfoStatus('保存中…');
+  try {
+    await persistRobotInfoData(rows);
+    robotInfoData = rows;
+    robotInfoEditing = false;
+    setRobotInfoEditControls(false);
+    renderRobotInfoTable();
+    setRobotInfoStatus('已保存。');
+  } catch (error) {
+    console.error(error);
+    setRobotInfoStatus('保存失败：' + (error.message || '请检查登录状态或网络。'));
+  } finally {
+    robotInfoSaving = false;
+    byId('saveRobotInfo').disabled = false;
+    byId('cancelRobotInfoEdit').disabled = false;
+  }
 }
 
 function category(issue) {
@@ -629,7 +804,7 @@ function showAuth(message = '') {
   byId('authMessage').textContent = message;
   clearDisplayUsername();
   byId('editModal').hidden = true;
-  closeRobotInfo();
+  closeRobotInfo(true);
   document.body.classList.remove('modal-open');
 }
 
@@ -1334,7 +1509,10 @@ byId('mediaModal').onclick = event => {
   if (event.target === event.currentTarget) closeMediaModal();
 };
 byId('openRobotInfo').onclick = openRobotInfo;
-byId('closeRobotInfo').onclick = closeRobotInfo;
+byId('closeRobotInfo').onclick = () => closeRobotInfo();
+byId('editRobotInfo').onclick = startRobotInfoEdit;
+byId('saveRobotInfo').onclick = saveRobotInfoEdits;
+byId('cancelRobotInfoEdit').onclick = cancelRobotInfoEdit;
 byId('robotInfoModal').onclick = event => {
   if (event.target === event.currentTarget) closeRobotInfo();
 };
