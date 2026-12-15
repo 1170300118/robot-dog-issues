@@ -114,6 +114,7 @@ button.stat[aria-pressed="true"]{background:#e8f4f0;color:inherit;box-shadow:0 0
 .board-card.follow{border-left-color:#3275c5}
 .board-card.paused{border-left-color:#8754bd}
 .board-card.closed{border-left-color:#288456}
+.board-card.urgent{border-color:#c83d42;box-shadow:0 0 0 2px rgba(200,61,66,.22)}
 .board-title{font-weight:700;overflow-wrap:anywhere}
 .board-meta{display:block;margin-top:5px;font-size:12px;color:#536b72;overflow-wrap:anywhere}
 .board-card .badge{margin:7px 0 0}
@@ -1045,7 +1046,9 @@ function renderList(matches) {
 }
 
 function boardCard(issue) {
-  const card = node('article',null,'board-card ' + category(issue));
+  const categoryKey = category(issue);
+  const urgent = String(issue.priority || '').trim() === '紧急' && ['open','working'].includes(categoryKey);
+  const card = node('article',null,'board-card ' + categoryKey + (urgent ? ' urgent' : ''));
   card.append(node('div',issue.title || '未填写 Bug 描述','board-title'));
   const meta = [issue.device,issue.priority,issue.owner,issue.dueDate].filter(Boolean).join(' · ');
   card.append(node('span',meta || '未填写设备 / 负责人','board-meta'));
