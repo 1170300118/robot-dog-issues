@@ -67,12 +67,10 @@ body.drawer-open .drawer-trigger{opacity:0;pointer-events:none}
 .play-badge::before{content:'▶';display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:rgba(8,24,30,.78);color:#fff;font-size:11px;padding-left:2px}
 .play-badge:hover{background:rgba(8,24,30,.28)}
 .play-badge:focus-visible{outline:2px solid #fff;outline-offset:-4px}
-.video-item figcaption,.image-item figcaption{font-size:11px;line-height:1.35;color:#536b72;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .image-item a:hover img,.video-item:hover video{border-color:#9bb8bb;box-shadow:0 3px 10px rgba(20,60,60,.12)}
 .board-card .video-block,.board-card .image-block{margin-top:9px}
 .board-card .video-grid,.board-card .image-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
 .board-card .video-item video,.board-card .image-item img{border-radius:7px}
-.board-card .video-item figcaption,.board-card .image-item figcaption{display:none}
 .form-actions{display:flex;justify-content:flex-end;gap:8px}
 .view-toolbar{display:flex;align-items:center;justify-content:flex-end;gap:10px;margin:0 0 12px}
 .view-toolbar>span{font-size:13px;font-weight:700;color:#536b72}
@@ -509,9 +507,11 @@ async function showMedia(issue, media, options = {}) {
       } else {
         preview.alt = row.file_name;
       }
-      const download = node('a', row.file_name);
+      const download = node('a','下载');
       download.href = signed.signedUrl;
       download.download = row.file_name;
+      download.title = row.file_name;
+      figure.title = row.file_name;
       figure.append(preview, download);
       media.append(figure);
     }
@@ -647,10 +647,10 @@ function videoBlock(issue, compact = false) {
         player.play().catch(() => {});
       };
       thumb.append(play);
-      figure.append(thumb, node('figcaption',video.file_name || '视频'));
+      figure.append(thumb);
     } else {
       player.controls = true;
-      figure.append(player, node('figcaption',video.file_name || '视频'));
+      figure.append(player);
     }
     grid.append(figure);
   }
@@ -676,7 +676,7 @@ function imageBlock(issue) {
     preview.loading = 'lazy';
     link.append(preview);
     figure.title = image.file_name || '图片';
-    figure.append(link, node('figcaption',image.file_name || '图片'));
+    figure.append(link);
     grid.append(figure);
   }
   block.append(grid);
