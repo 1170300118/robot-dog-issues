@@ -192,7 +192,7 @@ button.stat[aria-pressed="true"]{background:#e8f4f0;color:inherit;box-shadow:0 0
     <button id="closeNewIssue" class="icon-btn" type="button" aria-label="关闭">×</button>
   </div>
   <div class="drawer-body">
-    <form id="newIssueForm" class="new-issue-form"><label>问题描述<textarea name="title" required maxlength="500" placeholder="输入问题描述"></textarea></label><div class="field-grid"><label>机器狗编号<input name="device" maxlength="80"></label><label>优先级<select name="priority"><option>紧急</option><option>重要</option><option selected>一般</option><option>低</option></select></label><label>状态<select name="status"><option selected>待解决</option><option>修复中</option><option>跟进中</option><option>跟踪测试中</option><option>暂停</option><option>已解决</option><option>已关闭</option></select></label></div><label>截止日期<input name="dueDate" type="date"></label><button type="submit">新增问题</button></form>
+    <form id="newIssueForm" class="new-issue-form"><label>问题描述<textarea name="title" required maxlength="500" placeholder="输入问题描述"></textarea></label><div class="field-grid"><label>机器狗编号<select name="device"><option value="">请选择机器狗编号</option></select></label><label>优先级<select name="priority"><option>紧急</option><option>重要</option><option selected>一般</option><option>低</option></select></label><label>状态<select name="status"><option selected>待解决</option><option>修复中</option><option>跟进中</option><option>跟踪测试中</option><option>暂停</option><option>已解决</option><option>已关闭</option></select></label></div><label>截止日期<input name="dueDate" type="date"></label><button type="submit">新增问题</button></form>
   </div>
 </aside>
 <aside id="filterDrawer" class="drawer drawer-left" aria-hidden="true" aria-labelledby="filterDrawerTitle">
@@ -491,6 +491,7 @@ async function loadIssues() {
     tracked.clear();
     records.forEach(issue => { if (issue.tracked) tracked.add(issue.id); });
     buildFieldFilters(true);
+    buildNewIssueDeviceOptions();
     render();
   } catch (error) {
     console.error(error);
@@ -963,6 +964,21 @@ function issueRow(issue) {
   return row;
 }
 
+function buildNewIssueDeviceOptions(preserve = true) {
+  const select = byId('newIssueForm').elements.device;
+  if (!select) return;
+  const current = preserve ? select.value : '';
+  const values = records.flatMap(issue => {
+    const value = String(issue.device ?? '').trim();
+    return value.split(/[,，、]/).map(part => part.trim());
+  });
+  const options = [...new Set(values.filter(Boolean))]
+    .sort((a,b) => a.localeCompare(b,'zh-CN',{numeric:true}));
+  select.replaceChildren(new Option('请选择机器狗编号',''));
+  for (const value of options) select.add(new Option(value,value));
+  select.value = current && options.includes(current) ? current : '';
+}
+
 function render() {
   const query = searchQuery.trim().toLowerCase();
   const baseMatches = records.filter(record =>
@@ -1301,6 +1317,7 @@ async function boot() {
         byId('boardColumnBar').hidden = false;
         updateStatButtons();
         buildFieldFilters(false);
+        buildNewIssueDeviceOptions(false);
         updateFilterCount();
         byId('issues').replaceChildren();
         for (const [key] of groups) {
