@@ -275,15 +275,22 @@ button.stat[aria-pressed="true"]{background:#e8f4f0;color:inherit;box-shadow:0 0
 const SUPABASE_URL = 'https://szsqexlajezblltfcsep.supabase.co';
 const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InN6c3FleGxhamV6YmxsdGZjc2VwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTcyMzQzODIsImV4cCI6MjExMjgxMDM4Mn0.NY5I05o7MCu2e6VoxHgPOCaOentgcdXDKeP_NFe7Mos';
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-const USERNAME_EMAIL_DOMAIN = '@example.com';
+const USERNAME_EMAIL_MAP = {
+  admin: 'codex-test@example.com'
+};
 
 function usernameToEmail(value) {
   const name = String(value || '').trim();
-  return name.includes('@') ? name : name.toLowerCase() + USERNAME_EMAIL_DOMAIN;
+  if (!name) return '';
+  if (name.includes('@')) return name;
+  return USERNAME_EMAIL_MAP[name.toLowerCase()] || '';
 }
 
 function emailToUsername(email) {
-  return String(email || '').split('@')[0];
+  const normalized = String(email || '').toLowerCase();
+  const match = Object.entries(USERNAME_EMAIL_MAP)
+    .find(([, accountEmail]) => accountEmail.toLowerCase() === normalized);
+  return match ? match[0] : String(email || '').split('@')[0];
 }
 
 const byId = id => document.getElementById(id);
@@ -1282,6 +1289,10 @@ byId('authForm').onsubmit = async event => {
   const username = byId('authEmail').value.trim();
   const email = usernameToEmail(username);
   const password = byId('authPassword').value;
+  if (!email) {
+    byId('authMessage').textContent = '登录失败：用户名或密码不正确。';
+    return;
+  }
   byId('authMessage').textContent = '登录中…';
   const { error } = await sb.auth.signInWithPassword({ email, password });
   if (error) {
