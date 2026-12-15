@@ -276,8 +276,10 @@ const SUPABASE_URL = 'https://szsqexlajezblltfcsep.supabase.co';
 const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InN6c3FleGxhamV6YmxsdGZjc2VwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTcyMzQzODIsImV4cCI6MjExMjgxMDM4Mn0.NY5I05o7MCu2e6VoxHgPOCaOentgcdXDKeP_NFe7Mos';
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 const USERNAME_EMAIL_MAP = {
-  admin: 'codex-test@example.com'
+  admin: 'codex-test@example.com',
+  luohao: 'codex-test@example.com'
 };
+const DISPLAY_USERNAME_KEY = 'robotIssueDisplayUsername';
 
 function usernameToEmail(value) {
   const name = String(value || '').trim();
@@ -291,6 +293,29 @@ function emailToUsername(email) {
   const match = Object.entries(USERNAME_EMAIL_MAP)
     .find(([, accountEmail]) => accountEmail.toLowerCase() === normalized);
   return match ? match[0] : String(email || '').split('@')[0];
+}
+
+function loginDisplayUsername(input, email) {
+  const name = String(input || '').trim().toLowerCase();
+  return USERNAME_EMAIL_MAP[name] ? name : emailToUsername(email);
+}
+
+function rememberDisplayUsername(name) {
+  try { localStorage.setItem(DISPLAY_USERNAME_KEY, name); } catch {}
+}
+
+function rememberedDisplayUsername(email) {
+  try {
+    const stored = localStorage.getItem(DISPLAY_USERNAME_KEY) || '';
+    if (stored && (USERNAME_EMAIL_MAP[stored.toLowerCase()] || '').toLowerCase() === String(email || '').toLowerCase()) {
+      return stored;
+    }
+  } catch {}
+  return emailToUsername(email);
+}
+
+function clearDisplayUsername() {
+  try { localStorage.removeItem(DISPLAY_USERNAME_KEY); } catch {}
 }
 
 const byId = id => document.getElementById(id);
@@ -472,6 +497,7 @@ function showAuth(message = '') {
   byId('changePasswordBtn').hidden = true;
   byId('authPassword').value = '';
   byId('authMessage').textContent = message;
+  clearDisplayUsername();
   byId('editModal').hidden = true;
   document.body.classList.remove('modal-open');
 }
@@ -479,7 +505,7 @@ function showAuth(message = '') {
 function showApp(session) {
   byId('authScreen').hidden = true;
   byId('app').hidden = false;
-  byId('userEmail').textContent = emailToUsername(session?.user?.email);
+  byId('userEmail').textContent = rememberedDisplayUsername(session?.user?.email);
   byId('logoutBtn').hidden = false;
   byId('changePasswordBtn').hidden = false;
 }
@@ -1300,6 +1326,10 @@ byId('authForm').onsubmit = async event => {
       ? '用户名或密码不正确。'
       : (error.message || '请检查用户名和密码');
     byId('authMessage').textContent = '登录失败：' + message;
+  } else {
+    const displayName = loginDisplayUsername(username, email);
+    rememberDisplayUsername(displayName);
+    byId('userEmail').textContent = displayName;
   }
 };
 
