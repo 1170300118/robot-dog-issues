@@ -233,7 +233,7 @@ button.stat[aria-pressed="true"]{background:#e8f4f0;color:inherit;box-shadow:0 0
       <input type="hidden" name="id">
       <label>问题描述<textarea name="title" required maxlength="500"></textarea></label>
       <div class="field-grid">
-        <label>机器狗编号<input name="device" maxlength="80"></label>
+        <label>机器狗编号<select name="device"><option value="">请选择机器狗编号</option></select></label>
         <label>优先级<select name="priority"><option>紧急</option><option>重要</option><option>一般</option><option>低</option></select></label>
         <label>状态<select name="status">
           <option>待解决</option><option>修复中</option><option>跟踪测试中</option>
@@ -494,7 +494,7 @@ async function loadIssues() {
     tracked.clear();
     records.forEach(issue => { if (issue.tracked) tracked.add(issue.id); });
     buildFieldFilters(true);
-    buildNewIssueDeviceOptions();
+    buildDeviceSelectOptions();
     render();
   } catch (error) {
     console.error(error);
@@ -967,19 +967,26 @@ function issueRow(issue) {
   return row;
 }
 
-function buildNewIssueDeviceOptions(preserve = true) {
-  const select = byId('newIssueForm').elements.device;
-  if (!select) return;
-  const current = preserve ? select.value : '';
+function buildDeviceSelectOptions(preserve = true) {
+  const selects = [
+    byId('newIssueForm').elements.device,
+    byId('editForm').elements.device
+  ].filter(Boolean);
+  if (!selects.length) return;
   const values = records.flatMap(issue => {
     const value = String(issue.device ?? '').trim();
     return value.split(/[,，、]/).map(part => part.trim());
   });
   const options = [...new Set([...values.filter(Boolean), ...extraDeviceOptions])]
     .sort((a,b) => a.localeCompare(b,'zh-CN',{numeric:true}));
-  select.replaceChildren(new Option('请选择机器狗编号',''));
-  for (const value of options) select.add(new Option(value,value));
-  select.value = current && options.includes(current) ? current : '';
+  for (const select of selects) {
+    const isEdit = select.form.id === 'editForm';
+    const current = preserve && (!isEdit || !byId('editModal').hidden) ? select.value : '';
+    select.replaceChildren(new Option('请选择机器狗编号',''));
+    for (const value of options) select.add(new Option(value,value));
+    if (current && !options.includes(current)) select.add(new Option(current,current));
+    select.value = current || '';
+  }
 }
 
 function render() {
@@ -1322,7 +1329,7 @@ async function boot() {
         byId('boardColumnBar').hidden = false;
         updateStatButtons();
         buildFieldFilters(false);
-        buildNewIssueDeviceOptions(false);
+        buildDeviceSelectOptions(false);
         updateFilterCount();
         byId('issues').replaceChildren();
         for (const [key] of groups) {
