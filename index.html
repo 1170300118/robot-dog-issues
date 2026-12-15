@@ -130,7 +130,7 @@ button.stat[aria-pressed="true"]{background:#e8f4f0;color:inherit;box-shadow:0 0
 <header><strong>机器狗 · Bug 管理</strong><div class="header-right"><span id="userEmail"></span><button id="changePasswordBtn" type="button" hidden>修改密码</button><button id="logoutBtn" type="button" hidden>退出</button></div></header>
 <main id="app" hidden>
 <h1>问题汇总</h1>
-<p class="intro">按创建日期查看记录；支持编辑问题、看板流转、展开查看详情和添加截图或视频。</p>
+<p class="intro">按创建日期查看记录；支持编辑问题、看板流转、查看详情和添加截图或视频。</p>
 <!-- 状态统计：显示各问题状态的数量。 -->
 <section class="stats" aria-label="当前结果统计，点击查看对应问题">
 <button class="stat open" type="button" data-category="open" aria-pressed="false"><span>新增问题</span><b id="openCount">0</b></button>
@@ -254,7 +254,6 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 const byId = id => document.getElementById(id);
 const today = new Intl.DateTimeFormat('sv-SE', {timeZone:'Asia/Shanghai'}).format(new Date());
 const notice = byId('notice');
-const expanded = new Set();
 const tracked = new Set();
 let records = [];
 let viewMode = 'board';
@@ -808,9 +807,8 @@ function closeMediaModal() {
 }
 
 function issueRow(issue) {
-  const row = node('details',null,'issue ' + category(issue));
-  row.open = expanded.has(issue.id);
-  const summary = node('summary');
+  const row = node('article',null,'issue ' + category(issue));
+  const summary = node('div',null,'issue-summary');
   summary.append(node('span',issue.title || '未填写 Bug 描述','title'),
     node('span',issue.status || '未填写状态','badge'));
   summary.append(node('small',[issue.device,issue.priority,issue.owner,issue.time].filter(Boolean).join(' · '),'meta'));
@@ -875,10 +873,6 @@ function issueRow(issue) {
   }
   detail.append(actions);
   row.append(summary,detail);
-  row.ontoggle = () => {
-    if (row.open) expanded.add(issue.id);
-    else expanded.delete(issue.id);
-  };
   return row;
 }
 
