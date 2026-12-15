@@ -114,12 +114,12 @@ button.stat[aria-pressed="true"]{background:#e8f4f0;color:inherit;box-shadow:0 0
   <span>视图</span>
   <div class="view-toolbar-actions">
     <div class="view-switch" role="group" aria-label="视图切换">
-      <button id="listView" type="button" aria-pressed="true">列表视图</button>
-      <button id="boardView" type="button" aria-pressed="false">看板视图</button>
+      <button id="listView" type="button" aria-pressed="false">列表视图</button>
+      <button id="boardView" type="button" aria-pressed="true">看板视图</button>
     </div>
   </div>
 </div>
-<div id="boardColumnBar" class="board-column-bar" hidden>
+<div id="boardColumnBar" class="board-column-bar">
   <span>看板显示列</span>
   <div id="boardColumnToggles" class="column-toggles" role="group" aria-label="选择看板显示的列"></div>
   <button id="showAllColumns" type="button">全部显示</button>
@@ -193,7 +193,7 @@ const expanded = new Set();
 const tracked = new Set();
 let records = [];
 let latest = '';
-let viewMode = 'list';
+let viewMode = 'board';
 let selectedCategory = '';
 let fieldFilters = [];
 const groups = [['open','新增问题'],['working','解决中'],['follow','跟踪测试中'],['paused','暂停'],['closed','已解决 / 已关闭']];
@@ -913,6 +913,10 @@ async function boot() {
         latest = '';
         date.value = '';
         selectedCategory = '';
+        viewMode = 'board';
+        byId('listView').setAttribute('aria-pressed','false');
+        byId('boardView').setAttribute('aria-pressed','true');
+        byId('boardColumnBar').hidden = false;
         updateStatButtons();
         buildFieldFilters(false);
         byId('issues').replaceChildren();
