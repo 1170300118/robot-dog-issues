@@ -54,7 +54,7 @@ body.drawer-open .drawer-trigger{opacity:0;pointer-events:none}
 .media-hint{margin:8px 0 0;color:#536b72;font-size:12px}
 .media .empty{grid-column:1/-1}
 .video-block{margin-top:10px}
-.issue-videos{margin:0 0 14px 17px}
+.issue-media{margin:0 0 14px 17px}
 .video-block-label{font-size:12px;font-weight:700;color:#536b72;margin:0 0 6px}
 .video-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px}
 .video-item{margin:0;overflow-wrap:anywhere}
@@ -63,6 +63,16 @@ body.drawer-open .drawer-trigger{opacity:0;pointer-events:none}
 .board-card .video-block{margin-top:9px}
 .board-card .video-grid{grid-template-columns:1fr;gap:6px}
 .board-card .video-item video{height:105px}
+.image-block{margin-top:10px}
+.image-block-label{font-size:12px;font-weight:700;color:#536b72;margin:0 0 6px}
+.image-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px}
+.image-item{margin:0;overflow-wrap:anywhere}
+.image-item img{display:block;width:100%;height:120px;object-fit:contain;background:#eef3f4;border-radius:8px}
+.image-item figcaption{font-size:11px;color:#536b72;margin-top:3px}
+.board-card .image-block{margin-top:9px}
+.board-card .image-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.board-card .image-item img{height:72px}
+.board-card .image-item figcaption{display:none}
 .form-actions{display:flex;justify-content:flex-end;gap:8px}
 .view-toolbar{display:flex;align-items:center;justify-content:flex-end;gap:10px;margin:0 0 12px}
 .view-toolbar>span{font-size:13px;font-weight:700;color:#536b72}
@@ -251,6 +261,7 @@ let viewMode = 'board';
 let selectedCategory = '';
 let mediaIssue = null;
 let videoIndex = new Map();
+let imageIndex = new Map();
 let fieldFilters = [];
 const groups = [['open','新增问题'],['working','解决中'],['follow','跟踪测试中'],['paused','暂停'],['closed','已解决 / 已关闭']];
 const statusOptions = ['待解决','修复中','跟进中','跟踪测试中','暂停','已解决','已关闭'];
@@ -541,7 +552,7 @@ async function uploadIssueFiles(issue, files) {
   return files.length;
 }
 
-async function handleMediaUpload(input, issue, media, options = {}) {
+async function handleMediaUpload(input, issue, media = null) {
   const files = [...input.files];
   if (!files.length) return;
   input.disabled = true;
@@ -549,9 +560,14 @@ async function handleMediaUpload(input, issue, media, options = {}) {
     const uploaded = await uploadIssueFiles(issue, files);
     if (!uploaded) return;
     notice.textContent = '已上传 ' + uploaded + ' 个附件到云端。';
-    await showMedia(issue, media, options);
-    if (files.some(file => file.type.startsWith('video/'))) {
-      await loadVideoIndex();
+    if (media) await showMedia(issue, media);
+    const hasImage = files.some(file => file.type.startsWith('image/'));
+    const hasVideo = files.some(file => file.type.startsWith('video/'));
+    if (hasImage || hasVideo) {
+      await Promise.all([
+        hasImage ? loadImageIndex() : Promise.resolve(),
+        hasVideo ? loadVideoIndex() : Promise.resolve()
+      ]);
       render();
     }
   } catch (error) {
@@ -563,38 +579,47 @@ async function handleMediaUpload(input, issue, media, options = {}) {
   }
 }
 
+async function loadMediaIndex(prefix) {
+  const { data, error } = await sb
+    .from('issue_attachments')
+    .select('id,issue_id,storage_path,file_name,mime_type,size,created_at')
+    .like('mime_type',prefix + '/%')
+    .order('created_at', { ascending: true });
+  if (error) throw error;
+  const rows = data || [];
+  if (!rows.length) return new Map();
+  const { data: signedData, error: signError } = await sb.storage
+    .from('issue-media')
+    .createSignedUrls(rows.map(row => row.storage_path), 3600);
+  if (signError) throw signError;
+  const signedByPath = new Map((signedData || []).map(item => [item.path, item]));
+  const next = new Map();
+  for (const row of rows) {
+    const signed = signedByPath.get(row.storage_path);
+    if (!signed || signed.error || !signed.signedUrl) {
+      console.error('媒体地址生成失败', signed?.error || 'missing signed url');
+      continue;
+    }
+    const key = String(row.issue_id);
+    if (!next.has(key)) next.set(key, []);
+    next.get(key).push({ ...row, signedUrl: signed.signedUrl });
+  }
+  return next;
+}
+
 async function loadVideoIndex() {
   try {
-    const { data, error } = await sb
-      .from('issue_attachments')
-      .select('id,issue_id,storage_path,file_name,mime_type,size,created_at')
-      .like('mime_type','video/%')
-      .order('created_at', { ascending: true });
-    if (error) throw error;
-    const rows = data || [];
-    if (!rows.length) {
-      videoIndex = new Map();
-      return;
-    }
-    const { data: signedData, error: signError } = await sb.storage
-      .from('issue-media')
-      .createSignedUrls(rows.map(row => row.storage_path), 3600);
-    if (signError) throw signError;
-    const signedByPath = new Map((signedData || []).map(item => [item.path, item]));
-    const next = new Map();
-    for (const row of rows) {
-      const signed = signedByPath.get(row.storage_path);
-      if (!signed || signed.error || !signed.signedUrl) {
-        console.error('视频地址生成失败', signed?.error || 'missing signed url');
-        continue;
-      }
-      const key = String(row.issue_id);
-      if (!next.has(key)) next.set(key, []);
-      next.get(key).push({ ...row, signedUrl: signed.signedUrl });
-    }
-    videoIndex = next;
+    videoIndex = await loadMediaIndex('video');
   } catch (error) {
     console.error('视频列表加载失败', error);
+  }
+}
+
+async function loadImageIndex() {
+  try {
+    imageIndex = await loadMediaIndex('image');
+  } catch (error) {
+    console.error('图片列表加载失败', error);
   }
 }
 
@@ -612,6 +637,30 @@ function videoBlock(issue) {
     player.preload = 'metadata';
     player.playsInline = true;
     figure.append(player, node('figcaption',video.file_name || '视频'));
+    grid.append(figure);
+  }
+  block.append(grid);
+  return block;
+}
+
+function imageBlock(issue) {
+  const images = imageIndex.get(String(issue.id)) || [];
+  if (!images.length) return null;
+  const block = node('div',null,'image-block');
+  block.append(node('div','图片 · ' + images.length,'image-block-label'));
+  const grid = node('div',null,'image-grid');
+  for (const image of images) {
+    const figure = node('figure',null,'image-item');
+    const link = node('a');
+    link.href = image.signedUrl;
+    link.target = '_blank';
+    link.rel = 'noopener';
+    const preview = node('img');
+    preview.src = image.signedUrl;
+    preview.alt = image.file_name || '截图';
+    preview.loading = 'lazy';
+    link.append(preview);
+    figure.append(link, node('figcaption',image.file_name || '图片'));
     grid.append(figure);
   }
   block.append(grid);
@@ -770,7 +819,6 @@ function issueRow(issue) {
     if (value) detail.append(node('p',label + '　' + value));
   }
   const actions = node('div',null,'actions');
-  const media = node('div',null,'media');
   actions.append(statusControl(issue));
   const editButton = node('button','编辑问题');
   editButton.onclick = () => openEdit(issue);
@@ -781,7 +829,7 @@ function issueRow(issue) {
   input.accept = 'image/*,video/*';
   input.multiple = true;
   input.setAttribute('aria-label','添加截图或视频');
-  input.onchange = () => handleMediaUpload(input, issue, media, { excludeVideos: true });
+  input.onchange = () => handleMediaUpload(input, issue);
   upload.append(input);
   actions.append(upload);
   const remove = node('button','删除问题','danger');
@@ -825,15 +873,12 @@ function issueRow(issue) {
     };
     actions.append(toggle);
   }
-  detail.append(actions,media);
+  detail.append(actions);
   row.append(summary,detail);
   row.ontoggle = () => {
-    if (row.open) {
-      expanded.add(issue.id);
-      showMedia(issue,media,{ excludeVideos: true });
-    } else expanded.delete(issue.id);
+    if (row.open) expanded.add(issue.id);
+    else expanded.delete(issue.id);
   };
-  if (row.open) queueMicrotask(() => showMedia(issue,media,{ excludeVideos: true }));
   return row;
 }
 
@@ -873,11 +918,13 @@ function renderList(matches) {
     for (const issue of rows) {
       if (previous !== issue.date) panel.append(node('h4',issue.date));
       panel.append(issueRow(issue));
+      const images = imageBlock(issue);
       const videos = videoBlock(issue);
-      if (videos) {
-        const videoWrap = node('div',null,'issue-videos');
-        videoWrap.append(videos);
-        panel.append(videoWrap);
+      if (images || videos) {
+        const mediaWrap = node('div',null,'issue-media');
+        if (images) mediaWrap.append(images);
+        if (videos) mediaWrap.append(videos);
+        panel.append(mediaWrap);
       }
       previous = issue.date;
     }
@@ -900,6 +947,8 @@ function boardCard(issue) {
   mediaButton.onclick = () => openMediaModal(issue);
   actions.append(mediaButton);
   card.append(actions);
+  const images = imageBlock(issue);
+  if (images) card.append(images);
   const videos = videoBlock(issue);
   if (videos) card.append(videos);
   return card;
@@ -1125,7 +1174,7 @@ async function boot() {
   if (session) {
     showApp(session);
     await loadIssues();
-    await loadVideoIndex();
+    await Promise.all([loadImageIndex(), loadVideoIndex()]);
     render();
   } else {
     showAuth();
@@ -1136,12 +1185,13 @@ async function boot() {
       if (session) {
         showApp(session);
         await loadIssues();
-        await loadVideoIndex();
+        await Promise.all([loadImageIndex(), loadVideoIndex()]);
         render();
       } else {
         records = [];
         tracked.clear();
         videoIndex = new Map();
+        imageIndex = new Map();
         selectedCategory = '';
         viewMode = 'board';
         byId('listView').setAttribute('aria-pressed','false');
