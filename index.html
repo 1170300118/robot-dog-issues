@@ -115,6 +115,21 @@ body.drawer-open .drawer-trigger,body.modal-open .drawer-trigger{opacity:0;point
 .form-actions{display:flex;justify-content:flex-end;gap:8px}
 section.stats{margin-bottom:0}
 .section-divider{border:0;border-top:1px solid var(--line);margin:16px 0}
+.activity-panel{margin:0 0 14px;padding:14px 16px;background:white;border:1px solid var(--line);border-radius:16px}
+.activity-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:8px}
+.activity-head h2{margin:0;font-size:17px}
+.activity-head button{padding:6px 11px;font-size:12px}
+.activity-sub{margin:4px 0 0;color:#536b72;font-size:12px}
+.activity-list{max-height:240px;overflow-y:auto;border-top:1px solid var(--line)}
+.activity-item{padding:9px 0;border-bottom:1px solid var(--line);font-size:13px}
+.activity-item:last-child{border-bottom:0}
+.activity-meta{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:12px;color:#536b72}
+.activity-actor{font-weight:700;color:#102e34}
+.activity-action{display:inline-block;padding:1px 7px;border-radius:999px;background:#e8f4f0;color:#155d51}
+.activity-time{margin-left:auto}
+.activity-summary{margin:4px 0 0;overflow-wrap:anywhere;white-space:pre-wrap}
+.activity-empty{margin:0;padding:12px 0;color:#7b8b90;font-size:13px}
+.activity-status{min-height:1.2em;margin:6px 0 0;color:#536b72;font-size:12px}
 .query-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:0 0 14px;padding:10px 14px;background:white;border:1px solid var(--line);border-radius:14px}
 .search-box{display:flex;align-items:center;gap:8px;flex:1;min-width:220px;max-width:520px;height:42px;padding:0 14px;background:white;border:1px solid var(--line);border-radius:12px}
 .search-box:focus-within{outline:2px solid #20847a;outline-offset:2px}
@@ -192,6 +207,18 @@ button.stat[aria-pressed="true"]{background:#e8f4f0;color:inherit;box-shadow:0 0
 <button class="stat closed" type="button" data-category="closed" aria-pressed="false"><span>已解决 / 已关闭</span><b id="closedCount">0</b></button>
 </section>
 <hr class="section-divider">
+
+<section id="activityPanel" class="activity-panel" hidden aria-labelledby="activityHeading">
+  <div class="activity-head">
+    <div>
+      <h2 id="activityHeading">操作记录</h2>
+      <p class="activity-sub">其他账号对网页内容所做的修改，仅 admin 可见</p>
+    </div>
+    <button id="refreshActivity" type="button">刷新</button>
+  </div>
+  <div id="activityList" class="activity-list"></div>
+  <p id="activityStatus" class="activity-status" role="status" aria-live="polite"></p>
+</section>
 
 <div id="notice" class="notice" role="status"></div>
 
@@ -373,6 +400,7 @@ const USERNAME_EMAIL_MAP = {
   zhaihaochuan: 'user17@example.com',
   liwanlei: 'user18@example.com'
 };
+const ADMIN_EMAIL = 'codex-test@example.com';
 const DISPLAY_USERNAME_KEY = 'robotIssueDisplayUsername';
 
 function usernameToEmail(value) {
@@ -424,6 +452,33 @@ let mediaIssue = null;
 let videoIndex = new Map();
 let imageIndex = new Map();
 let fieldFilters = [];
+let currentActor = '';
+let currentIsAdmin = false;
+let activityLogCache = new Map();
+let activityLogLoading = false;
+const ACTIVITY_BUCKET = 'issue-media';
+const ACTIVITY_PREFIX = 'activity-log';
+const ACTIVITY_DISPLAY_LIMIT = 50;
+const ACTIVITY_ACTION_LABELS = {
+  add_issue: '新增问题',
+  edit_issue: '修改问题',
+  change_status: '修改状态',
+  track_issue: '标记追踪',
+  untrack_issue: '结束追踪',
+  delete_issue: '删除问题',
+  upload_media: '上传附件',
+  delete_media: '删除附件',
+  edit_robot_info: '修改机器狗信息'
+};
+const ISSUE_FIELD_LABELS = {
+  title: '问题描述', device: '机器狗编号', priority: '优先级', status: '状态',
+  owner: '负责人', version: '修复版本', notes: '备注', parent: '关联记录', dueDate: '截止日期'
+};
+const ROBOT_INFO_FIELD_LABELS = {
+  name: '机器狗编号', power: '电源', main: '主控', comm: '通讯', software: '软件版本',
+  motorSoftware: '电机软件版本', motorVersion: '电机版本', legVersion: '腿部零件版本',
+  remoteVersion: '遥控器版本', location: '所在位置', notes: '备注'
+};
 const groups = [['open','新增问题'],['working','解决中'],['follow','跟踪测试中'],['paused','暂停'],['closed','已解决 / 已关闭']];
 const statusOptions = ['待解决','修复中','跟进中','跟踪测试中','暂停','已解决','已关闭'];
 const extraDeviceOptions = ['10号狗'];
@@ -459,7 +514,7 @@ const ROBOT_TAG_TEXT_COLORS = {
   blue: '#256d91', orange: '#9a651f', yellow: '#7c6514',
   cyan: '#176d73', purple: '#544197', gray: '#53666d'
 };
-let robotInfoData = robotInfoRows.map(row => ({...row, colors: {}}));
+let robotInfoData = robotInfoRows.map(normalizeRobotInfoRow);
 let robotInfoDraft = [];
 let robotInfoEditing = false;
 let robotInfoSaving = false;
@@ -597,6 +652,158 @@ function node(tag, value, className) {
   return element;
 }
 
+function formatLogValue(value) {
+  const compact = String(value ?? '').replace(/\s+/g, ' ').trim();
+  if (!compact) return '空';
+  return compact.length > 90 ? compact.slice(0, 90) + '…' : compact;
+}
+
+function clipLogSummary(value, max = 1200) {
+  const text = String(value ?? '').trim();
+  return text.length > max ? text.slice(0, max) + '…' : text;
+}
+
+function describeIssueChanges(previous, next) {
+  const parts = [];
+  for (const [field, label] of Object.entries(ISSUE_FIELD_LABELS)) {
+    if (String(previous[field] ?? '').trim() !== String(next[field] ?? '').trim()) {
+      parts.push(label + '：' + formatLogValue(previous[field]) + ' → ' + formatLogValue(next[field]));
+    }
+  }
+  return parts;
+}
+
+function describeRobotInfoChanges(previousRows, nextRows) {
+  const beforeById = new Map(previousRows.map(row => [row.id, row]));
+  const afterIds = new Set(nextRows.map(row => row.id));
+  const added = nextRows.filter(row => !beforeById.has(row.id));
+  const removed = previousRows.filter(row => !afterIds.has(row.id));
+  const edited = [];
+  for (const row of nextRows) {
+    const before = beforeById.get(row.id);
+    if (!before) continue;
+    const fields = [];
+    for (const field of ROBOT_INFO_FIELDS) {
+      if (String(before[field] ?? '').trim() !== String(row[field] ?? '').trim()) {
+        fields.push(ROBOT_INFO_FIELD_LABELS[field] || field);
+      }
+    }
+    for (const field of ROBOT_INFO_FIELDS) {
+      if (String(before.colors?.[field] || '') !== String(row.colors?.[field] || '')) {
+        fields.push((ROBOT_INFO_FIELD_LABELS[field] || field) + '文字颜色');
+      }
+    }
+    if (fields.length) edited.push({ name: row.name || '未命名', fields });
+  }
+  const parts = [];
+  if (added.length) parts.push('新增 ' + added.length + ' 行：' + added.map(row => row.name || '未命名').join('、'));
+  if (removed.length) parts.push('删除 ' + removed.length + ' 行：' + removed.map(row => row.name || '未命名').join('、'));
+  if (edited.length) parts.push('修改 ' + edited.length + ' 行：' + edited.map(item => item.name + '（' + item.fields.join('、') + '）').join('；'));
+  return parts.join('；');
+}
+
+async function logActivity(action, summary) {
+  if (!currentActor || currentIsAdmin) return;
+  const now = new Date();
+  const stamp = now.toISOString().replace(/[:.]/g, '-');
+  const fileName = 'activity-' + stamp + '-' + crypto.randomUUID().slice(0, 8) + '.json';
+  const entry = {
+    actor: currentActor,
+    action,
+    summary: clipLogSummary(summary),
+    timestamp: now.toISOString()
+  };
+  try {
+    const blob = new Blob([JSON.stringify(entry, null, 2)], { type: 'application/json' });
+    const { error } = await sb.storage
+      .from(ACTIVITY_BUCKET)
+      .upload(ACTIVITY_PREFIX + '/' + fileName, blob, { contentType: 'application/json', upsert: false });
+    if (error) throw error;
+  } catch (error) {
+    console.warn('操作记录写入失败', error);
+  }
+}
+
+function formatActivityTime(value) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  return new Intl.DateTimeFormat('sv-SE', {
+    timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false
+  }).format(date);
+}
+
+function renderActivityLog(entries) {
+  const list = byId('activityList');
+  if (!list) return;
+  if (!entries.length) {
+    list.replaceChildren(node('p', '暂无其他账号的操作记录。', 'activity-empty'));
+    return;
+  }
+  list.replaceChildren(...entries.map(entry => {
+    const item = node('div', null, 'activity-item');
+    const meta = node('div', null, 'activity-meta');
+    meta.append(node('span', entry.actor || '未知用户', 'activity-actor'));
+    const actionLabel = ACTIVITY_ACTION_LABELS[entry.action] || entry.action || '操作';
+    meta.append(node('span', actionLabel, 'activity-action'));
+    meta.append(node('span', formatActivityTime(entry.timestamp), 'activity-time'));
+    item.append(meta);
+    item.append(node('p', entry.summary || '', 'activity-summary'));
+    return item;
+  }));
+}
+
+async function loadActivityLog() {
+  if (!currentIsAdmin || activityLogLoading) return;
+  const list = byId('activityList');
+  const status = byId('activityStatus');
+  activityLogLoading = true;
+  if (!activityLogCache.size && list) list.replaceChildren(node('p', '正在读取操作记录…', 'activity-empty'));
+  if (status) status.textContent = '正在刷新…';
+  try {
+    const { data: files, error } = await sb.storage
+      .from(ACTIVITY_BUCKET)
+      .list(ACTIVITY_PREFIX, { limit: 1000 });
+    if (error) throw error;
+    if (!currentIsAdmin) return;
+    const latestFiles = (files || [])
+      .filter(file => /\.json$/i.test(file.name))
+      .sort((a, b) => b.name.localeCompare(a.name))
+      .slice(0, ACTIVITY_DISPLAY_LIMIT);
+    const latestNames = new Set(latestFiles.map(file => file.name));
+    for (const name of [...activityLogCache.keys()]) {
+      if (!latestNames.has(name)) activityLogCache.delete(name);
+    }
+    const missing = latestFiles.filter(file => !activityLogCache.has(file.name));
+    await Promise.all(missing.map(async file => {
+      try {
+        const { data: blob, error: downloadError } = await sb.storage
+          .from(ACTIVITY_BUCKET)
+          .download(ACTIVITY_PREFIX + '/' + file.name);
+        if (downloadError) throw downloadError;
+        const entry = JSON.parse(await blob.text());
+        if (currentIsAdmin && entry && entry.actor && entry.actor !== 'admin') activityLogCache.set(file.name, entry);
+      } catch (downloadError) {
+        console.warn('读取操作记录失败', file.name, downloadError);
+      }
+    }));
+    const entries = latestFiles
+      .map(file => activityLogCache.get(file.name))
+      .filter(Boolean)
+      .sort((a, b) => String(b.timestamp || '').localeCompare(String(a.timestamp || '')));
+    if (!currentIsAdmin) return;
+    renderActivityLog(entries);
+    if (status) status.textContent = '更新于 ' + new Intl.DateTimeFormat('sv-SE', {
+      timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false
+    }).format(new Date());
+  } catch (error) {
+    console.error(error);
+    if (status) status.textContent = '读取操作记录失败，请检查登录状态或网络。';
+  } finally {
+    activityLogLoading = false;
+  }
+}
+
 function setRobotInfoStatus(message = '') {
   const status = byId('robotInfoMessage');
   if (status) status.textContent = message;
@@ -610,7 +817,7 @@ function setRobotInfoEditControls(editing) {
 }
 
 function blankRobotInfoRow() {
-  const row = {colors: {}};
+  const row = {id: crypto.randomUUID(), colors: {}};
   for (const field of ROBOT_INFO_FIELDS) row[field] = '';
   return row;
 }
@@ -699,7 +906,10 @@ function renderRobotInfoTable() {
 }
 
 function normalizeRobotInfoRow(row) {
-  const normalized = {colors: {}};
+  const normalized = {
+    id: typeof row?.id === 'string' && row.id ? row.id : crypto.randomUUID(),
+    colors: {}
+  };
   for (const field of ROBOT_INFO_FIELDS) {
     normalized[field] = typeof row?.[field] === 'string' ? row[field] : String(row?.[field] ?? '');
   }
@@ -853,11 +1063,13 @@ function deleteRobotInfoRow(index) {
 
 async function saveRobotInfoEdits() {
   if (robotInfoSaving) return;
+  const previousRows = robotInfoData.map(row => ({...row, colors: {...(row.colors || {})}}));
   const rows = syncRobotInfoDraftFromDom();
   if (rows.some(row => !row.name)) {
     setRobotInfoStatus('机器狗编号不能为空。');
     return;
   }
+  const robotChanges = describeRobotInfoChanges(previousRows, rows);
   robotInfoSaving = true;
   byId('saveRobotInfo').disabled = true;
   byId('cancelRobotInfoEdit').disabled = true;
@@ -871,6 +1083,7 @@ async function saveRobotInfoEdits() {
     setRobotInfoEditControls(false);
     renderRobotInfoTable();
     setRobotInfoStatus('已保存。');
+    if (robotChanges) await logActivity('edit_robot_info', robotChanges);
   } catch (error) {
     console.error(error);
     setRobotInfoStatus('保存失败：' + (error.message || '请检查登录状态或网络。'));
@@ -913,6 +1126,12 @@ function showAuth(message = '') {
   byId('authPassword').value = '';
   byId('authMessage').textContent = message;
   clearDisplayUsername();
+  currentActor = '';
+  currentIsAdmin = false;
+  byId('activityPanel').hidden = true;
+  byId('activityList').replaceChildren();
+  byId('activityStatus').textContent = '';
+  activityLogCache.clear();
   byId('editModal').hidden = true;
   closeRobotInfo(true);
   document.body.classList.remove('modal-open');
@@ -924,6 +1143,17 @@ function showApp(session) {
   byId('userEmail').textContent = rememberedDisplayUsername(session?.user?.email);
   byId('logoutBtn').hidden = false;
   byId('changePasswordBtn').hidden = false;
+  const email = String(session?.user?.email || '').toLowerCase();
+  currentActor = emailToUsername(email);
+  currentIsAdmin = email === ADMIN_EMAIL;
+  byId('activityPanel').hidden = !currentIsAdmin;
+  if (currentIsAdmin) {
+    loadActivityLog();
+  } else {
+    activityLogCache.clear();
+    byId('activityList').replaceChildren();
+    byId('activityStatus').textContent = '';
+  }
 }
 
 async function loadIssues() {
@@ -1037,6 +1267,7 @@ async function uploadIssueFiles(issue, files) {
       await sb.storage.from('issue-media').remove([path]);
       throw dbError;
     }
+    await logActivity('upload_media', '「' + formatLogValue(issue.title) + '」：' + formatLogValue(file.name));
   }
   return files.length;
 }
@@ -1177,6 +1408,8 @@ async function deleteMediaAttachment(attachment,button) {
       .from('issue-media')
       .remove([attachment.storage_path]);
     if (storageError) console.error('附件文件清理失败', storageError);
+    const attachmentIssue = records.find(item => String(item.id) === String(attachment.issue_id)) || mediaIssue;
+    await logActivity('delete_media', '「' + formatLogValue(attachmentIssue?.title || '未知问题') + '」：' + formatLogValue(attachment.file_name || '附件'));
     notice.textContent = kind + '已删除。';
     if (isVideo) await loadVideoIndex();
     else await loadImageIndex();
@@ -1246,7 +1479,10 @@ async function changeStatus(issue, status) {
   if (!status || issue.status === status) return;
   const previous = issue.status || '待解决';
   const ok = await saveIssue({...issue, status});
-  if (ok) notice.textContent = '状态已更新：' + previous + ' → ' + status;
+  if (ok) {
+    notice.textContent = '状态已更新：' + previous + ' → ' + status;
+    await logActivity('change_status', '「' + formatLogValue(issue.title) + '」：' + previous + ' → ' + status);
+  }
 }
 
 function openFilterDrawer() {
@@ -1390,6 +1626,7 @@ function issueRow(issue) {
       const { error } = await sb.from('issues').delete().eq('id', String(issue.id));
       if (error) throw error;
       if (files && files.length) await sb.storage.from('issue-media').remove(files.map(file => file.storage_path));
+      await logActivity('delete_issue', '「' + formatLogValue(issue.title) + '」' + (files?.length ? '；含 ' + files.length + ' 个附件' : ''));
       notice.textContent = '问题已删除。';
       await loadIssues();
     } catch (error) {
@@ -1412,6 +1649,7 @@ function issueRow(issue) {
         const index = records.findIndex(item => item.id === issue.id);
         if (index >= 0) records[index] = {...records[index], tracked: active};
         notice.textContent = active ? '已加入待追踪。' : '已结束追踪。';
+        await logActivity(active ? 'track_issue' : 'untrack_issue', '「' + formatLogValue(issue.title) + '」');
         render();
       } catch (error) {
         console.error(error);
@@ -1635,6 +1873,10 @@ byId('robotInfoModal').onclick = event => {
 byId('mediaUpload').onchange = () => {
   if (mediaIssue) handleMediaUpload(byId('mediaUpload'), mediaIssue, byId('mediaList'));
 };
+byId('refreshActivity').onclick = () => loadActivityLog();
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && currentIsAdmin) loadActivityLog();
+});
 document.addEventListener('keydown', event => {
   if (event.key !== 'Escape') return;
   if (!byId('robotInfoModal').hidden) closeRobotInfo();
@@ -1678,6 +1920,10 @@ byId('editForm').onsubmit = async event => {
   }
   const ok = await saveIssue(updated);
   if (ok) {
+    const changes = describeIssueChanges(existing, updated);
+    if (changes.length) {
+      await logActivity('edit_issue', '「' + formatLogValue(updated.title) + '」：' + changes.join('；'));
+    }
     closeEdit();
     notice.textContent = '问题已更新。';
   }
@@ -1711,6 +1957,12 @@ byId('newIssueForm').onsubmit = async event => {
       tracked: false
     });
     if (error) throw error;
+    const detailParts = [];
+    if (issue.device) detailParts.push('机器狗编号：' + formatLogValue(issue.device));
+    if (issue.priority) detailParts.push('优先级：' + formatLogValue(issue.priority));
+    if (issue.status) detailParts.push('状态：' + formatLogValue(issue.status));
+    if (issue.dueDate) detailParts.push('截止日期：' + formatLogValue(issue.dueDate));
+    await logActivity('add_issue', '「' + formatLogValue(issue.title) + '」' + (detailParts.length ? '；' + detailParts.join('；') : ''));
     closeNewIssueDrawer();
     form.reset();
     notice.textContent = '问题已新增。';
@@ -1837,6 +2089,9 @@ async function boot() {
 }
 
 boot();
+setInterval(() => {
+  if (currentIsAdmin && !document.hidden) loadActivityLog();
+}, 20000);
 
 </script>
 </body>
