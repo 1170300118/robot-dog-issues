@@ -225,7 +225,7 @@ button.stat[aria-pressed="true"]{background:#e8f4f0;color:inherit;box-shadow:0 0
 <div class="query-bar">
   <label class="search-box">
     <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
-    <input id="searchInput" type="search" placeholder="搜索问题、设备、负责人..." aria-label="搜索问题">
+    <input id="searchInput" type="search" placeholder="搜索问题、设备、负责人、上传人..." aria-label="搜索问题">
   </label>
   <button id="openFilters" class="filter-button" type="button" aria-controls="filterDrawer" aria-expanded="false">
     <svg class="filter-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16l-6 7v6l-4 1v-7z"></path></svg>
@@ -256,7 +256,7 @@ button.stat[aria-pressed="true"]{background:#e8f4f0;color:inherit;box-shadow:0 0
     <button id="closeNewIssue" class="icon-btn" type="button" aria-label="关闭">×</button>
   </div>
   <div class="drawer-body">
-    <form id="newIssueForm" class="new-issue-form"><label>问题描述<textarea name="title" required maxlength="500" placeholder="输入问题描述"></textarea></label><div class="field-grid"><label>机器狗编号<select name="device"><option value="">请选择机器狗编号</option></select></label><label>优先级<select name="priority"><option>紧急</option><option>重要</option><option selected>一般</option><option>低</option></select></label><label>状态<select name="status"><option selected>待解决</option><option>修复中</option><option>跟进中</option><option>跟踪测试中</option><option>暂停</option><option>已解决</option><option>已关闭</option></select></label></div><label>截止日期<input name="dueDate" type="date"></label><button type="submit">新增问题</button></form>
+    <form id="newIssueForm" class="new-issue-form"><label>问题描述<textarea name="title" required maxlength="500" placeholder="输入问题描述"></textarea></label><div class="field-grid"><label>机器狗编号<select name="device"><option value="">请选择机器狗编号</option></select></label><label>优先级<select name="priority"><option>紧急</option><option>重要</option><option selected>一般</option><option>低</option></select></label><label>状态<select name="status"><option selected>待解决</option><option>修复中</option><option>跟进中</option><option>跟踪测试中</option><option>暂停</option><option>已解决</option><option>已关闭</option></select></label><label>上传人<input name="uploader" required maxlength="80" placeholder="请输入上传人"></label></div><label>截止日期<input name="dueDate" type="date"></label><button type="submit">新增问题</button></form>
   </div>
 </aside>
 <aside id="filterDrawer" class="drawer drawer-left" aria-hidden="true" aria-labelledby="filterDrawerTitle">
@@ -303,6 +303,7 @@ button.stat[aria-pressed="true"]{background:#e8f4f0;color:inherit;box-shadow:0 0
           <option>暂停</option><option>已解决</option><option>已关闭</option>
         </select></label>
         <label>负责人<input name="owner" maxlength="80"></label>
+        <label>上传人<input name="uploader" maxlength="80" placeholder="请输入上传人"></label>
         <label>修复版本<input name="version" maxlength="80"></label>
         <label>截止日期<input name="dueDate" type="date"></label>
         <label>关联记录<input name="parent" maxlength="80"></label>
@@ -472,7 +473,7 @@ const ACTIVITY_ACTION_LABELS = {
 };
 const ISSUE_FIELD_LABELS = {
   title: '问题描述', device: '机器狗编号', priority: '优先级', status: '状态',
-  owner: '负责人', version: '修复版本', notes: '备注', parent: '关联记录', dueDate: '截止日期'
+  owner: '负责人', uploader: '上传人', version: '修复版本', notes: '备注', parent: '关联记录', dueDate: '截止日期'
 };
 const ROBOT_INFO_FIELD_LABELS = {
   name: '机器狗编号', power: '电源', main: '主控', comm: '通讯', software: '软件版本',
@@ -1171,6 +1172,7 @@ async function loadIssues() {
       priority: row.priority,
       status: row.status,
       owner: row.owner,
+      uploader: row.uploader,
       version: row.version,
       notes: row.notes,
       parent: row.parent,
@@ -1458,6 +1460,7 @@ async function saveIssue(issue) {
       priority: issue.priority || null,
       status: issue.status || '待解决',
       owner: issue.owner || null,
+      uploader: issue.uploader || null,
       version: issue.version || null,
       notes: issue.notes || null,
       parent: issue.parent || null,
@@ -1518,6 +1521,8 @@ function openNewIssueDrawer() {
   byId('drawerBackdrop').hidden = false;
   byId('openNewIssue').setAttribute('aria-expanded','true');
   document.body.classList.add('drawer-open');
+  const uploaderField = byId('newIssueForm').elements.uploader;
+  if (uploaderField) uploaderField.value = currentActor || '';
   byId('newIssueForm').elements.title.focus();
 }
 
@@ -1542,6 +1547,7 @@ function openEdit(issue) {
     priority: issue.priority || '',
     status: issue.status || '待解决',
     owner: issue.owner || '',
+    uploader: issue.uploader || '',
     version: issue.version || '',
     dueDate: issue.dueDate || '',
     notes: issue.notes || '',
@@ -1597,7 +1603,7 @@ function issueRow(issue) {
   const summary = node('div',null,'issue-summary');
   summary.append(node('span',issue.title || '未填写 Bug 描述','title'),
     node('span',issue.status || '未填写状态','badge'));
-  summary.append(node('small',[issue.device,issue.priority,issue.owner,issue.time].filter(Boolean).join(' · '),'meta'));
+  summary.append(node('small',[issue.device,issue.priority,issue.owner,issue.uploader ? '上传人：' + issue.uploader : '',issue.time].filter(Boolean).join(' · '),'meta'));
   const detail = node('div',null,'details');
   for (const [label,value] of [['修复版本',issue.version],['截止日期',issue.dueDate],['备注',issue.notes],['关联记录',issue.parent]]) {
     if (value) detail.append(node('p',label + '　' + value));
@@ -1690,7 +1696,7 @@ function render() {
   const query = searchQuery.trim().toLowerCase();
   const baseMatches = records.filter(record =>
     fieldFilters.every(filter => matchesField(record,filter)) &&
-    (!query || [record.title,record.device,record.priority,record.status,record.owner,record.version,record.notes,record.parent,record.date,record.time]
+    (!query || [record.title,record.device,record.priority,record.status,record.owner,record.uploader,record.version,record.notes,record.parent,record.date,record.time]
       .some(value => String(value || '').toLowerCase().includes(query))));
   const matches = selectedCategory
     ? baseMatches.filter(issue => category(issue) === selectedCategory)
@@ -1756,7 +1762,7 @@ function boardCard(issue) {
   const urgent = String(issue.priority || '').trim() === '紧急' && ['open','working'].includes(categoryKey);
   const card = node('article',null,'board-card ' + categoryKey + (urgent ? ' urgent' : ''));
   card.append(node('div',issue.title || '未填写 Bug 描述','board-title'));
-  const meta = [issue.device,issue.priority,issue.owner,issue.dueDate].filter(Boolean).join(' · ');
+  const meta = [issue.device,issue.priority,issue.owner,issue.uploader ? '上传人：' + issue.uploader : '',issue.dueDate].filter(Boolean).join(' · ');
   card.append(node('span',meta || '未填写设备 / 负责人','board-meta'));
   card.append(node('span',issue.status || '待解决','badge'));
   const actions = node('div',null,'board-actions');
@@ -1909,6 +1915,7 @@ byId('editForm').onsubmit = async event => {
     priority: form.elements.priority.value || null,
     status: form.elements.status.value || '待解决',
     owner: form.elements.owner.value.trim() || null,
+    uploader: form.elements.uploader.value.trim() || null,
     version: form.elements.version.value.trim() || null,
     dueDate: form.elements.dueDate.value || null,
     notes: form.elements.notes.value.trim() || null,
@@ -1940,6 +1947,7 @@ byId('newIssueForm').onsubmit = async event => {
     device: form.elements.device.value.trim() || null,
     priority: form.elements.priority.value || null,
     status: form.elements.status.value || '待解决',
+    uploader: form.elements.uploader.value.trim() || null,
     dueDate: form.elements.dueDate.value || null,
     date: today,
     time: new Date().toLocaleTimeString('zh-CN',{hour12:false,timeZone:'Asia/Shanghai'})
@@ -1951,6 +1959,7 @@ byId('newIssueForm').onsubmit = async event => {
       device: issue.device,
       priority: issue.priority,
       status: issue.status,
+      uploader: issue.uploader,
       due_date: issue.dueDate,
       created_date: issue.date,
       created_time: issue.time,
@@ -1958,6 +1967,7 @@ byId('newIssueForm').onsubmit = async event => {
     });
     if (error) throw error;
     const detailParts = [];
+    if (issue.uploader) detailParts.push('上传人：' + formatLogValue(issue.uploader));
     if (issue.device) detailParts.push('机器狗编号：' + formatLogValue(issue.device));
     if (issue.priority) detailParts.push('优先级：' + formatLogValue(issue.priority));
     if (issue.status) detailParts.push('状态：' + formatLogValue(issue.status));
