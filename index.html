@@ -69,8 +69,10 @@ body.drawer-open .drawer-trigger,body.modal-open .drawer-trigger{opacity:0;point
 .robot-info-table .robot-edit-cell{padding:6px 8px}
 .robot-cell-input{width:100%;min-width:70px;padding:6px 8px;border:1px solid #c9d9dc;border-radius:7px;font:inherit;color:inherit;background:white}
 .robot-cell-notes{min-width:290px}
-.robot-edit-wrap{display:flex;align-items:center;gap:5px;min-width:0}
-.robot-edit-wrap .robot-color-input{width:26px;height:26px;padding:0;border:1px solid #c9d9dc;border-radius:6px;background:white;cursor:pointer;flex:0 0 auto}
+.robot-edit-wrap{display:flex;align-items:center;gap:4px;min-width:0}
+.robot-color-field{display:inline-flex;align-items:center;gap:2px;flex:0 0 auto;cursor:pointer}
+.robot-color-field .robot-color-label{font-size:10px;line-height:1;font-weight:700;color:#6b7f85}
+.robot-edit-wrap .robot-color-input{width:22px;height:22px;min-width:22px;padding:0;border:1px solid #c9d9dc;border-radius:5px;background:white;cursor:pointer;flex:0 0 auto}
 .robot-edit-wrap .robot-color-input:hover{border-color:#9bb8bb}
 .robot-info-table .robot-ops-cell{padding:5px 8px;white-space:nowrap}
 .robot-info-table th.robot-ops-head,.robot-info-table td.robot-ops-cell{position:sticky;right:0;z-index:2;background:white;box-shadow:-8px 0 12px -12px rgba(8,24,30,.35)}
@@ -515,6 +517,11 @@ const ROBOT_TAG_TEXT_COLORS = {
   blue: '#256d91', orange: '#9a651f', yellow: '#7c6514',
   cyan: '#176d73', purple: '#544197', gray: '#53666d'
 };
+const ROBOT_TAG_BACKGROUNDS = {
+  blue: '#dff3fb', orange: '#ffefdb', yellow: '#fff6c9',
+  cyan: '#d7f4f5', purple: '#e7e4fb', gray: '#edf1f3'
+};
+const ROBOT_CELL_BACKGROUND = '#ffffff';
 let robotInfoData = robotInfoRows.map(normalizeRobotInfoRow);
 let robotInfoDraft = [];
 let robotInfoEditing = false;
@@ -694,6 +701,11 @@ function describeRobotInfoChanges(previousRows, nextRows) {
         fields.push((ROBOT_INFO_FIELD_LABELS[field] || field) + '文字颜色');
       }
     }
+    for (const field of ROBOT_INFO_FIELDS) {
+      if (String(before.backgrounds?.[field] || '') !== String(row.backgrounds?.[field] || '')) {
+        fields.push((ROBOT_INFO_FIELD_LABELS[field] || field) + '底色');
+      }
+    }
     if (fields.length) edited.push({ name: row.name || '未命名', fields });
   }
   const parts = [];
@@ -818,19 +830,26 @@ function setRobotInfoEditControls(editing) {
 }
 
 function blankRobotInfoRow() {
-  const row = {id: crypto.randomUUID(), colors: {}};
+  const row = {id: crypto.randomUUID(), colors: {}, backgrounds: {}};
   for (const field of ROBOT_INFO_FIELDS) row[field] = '';
   return row;
 }
 
 function robotDefaultTextColor(field, value) {
-  if (value && ROBOT_INFO_TAG_FIELDS.has(field)) {
+  if (ROBOT_INFO_TAG_FIELDS.has(field)) {
     return ROBOT_TAG_TEXT_COLORS[robotTagTones[value] || 'blue'];
   }
   return ROBOT_TEXT_DEFAULT;
 }
 
-function robotInfoCellInput(field, value, color) {
+function robotDefaultBackgroundColor(field, value) {
+  if (ROBOT_INFO_TAG_FIELDS.has(field)) {
+    return ROBOT_TAG_BACKGROUNDS[robotTagTones[value] || 'blue'];
+  }
+  return ROBOT_CELL_BACKGROUND;
+}
+
+function robotInfoCellInput(field, value, color, background) {
   const wrap = document.createElement('div');
   wrap.className = 'robot-edit-wrap';
   const input = document.createElement('input');
@@ -844,25 +863,55 @@ function robotInfoCellInput(field, value, color) {
     width += /[\u2E80-\u9FFF\uF900-\uFAFF\uFF00-\uFFEF]/.test(ch) ? 14 : 8;
   }
   input.style.width = Math.min(field === 'notes' ? 460 : 280, Math.max(70, width)) + 'px';
-  const swatch = document.createElement('input');
-  swatch.type = 'color';
-  swatch.className = 'robot-color-input';
-  swatch.dataset.colorField = field;
-  swatch.value = color || robotDefaultTextColor(field, value);
-  swatch.title = '修改文字颜色';
-  if (color) swatch.dataset.touched = '1';
-  input.style.color = swatch.value;
+
+  const textField = document.createElement('label');
+  textField.className = 'robot-color-field';
+  textField.title = '修改文字颜色';
+  textField.append(node('span', '字', 'robot-color-label'));
+  const textSwatch = document.createElement('input');
+  textSwatch.type = 'color';
+  textSwatch.className = 'robot-color-input';
+  textSwatch.dataset.colorField = field;
+  textSwatch.value = color || robotDefaultTextColor(field, value);
+  textSwatch.title = '修改文字颜色';
+  textSwatch.setAttribute('aria-label', '修改文字颜色');
+  if (color) textSwatch.dataset.touched = '1';
+  textField.append(textSwatch);
+
+  const backgroundField = document.createElement('label');
+  backgroundField.className = 'robot-color-field';
+  backgroundField.title = '修改底色';
+  backgroundField.append(node('span', '底', 'robot-color-label'));
+  const backgroundSwatch = document.createElement('input');
+  backgroundSwatch.type = 'color';
+  backgroundSwatch.className = 'robot-color-input';
+  backgroundSwatch.dataset.backgroundField = field;
+  backgroundSwatch.value = background || robotDefaultBackgroundColor(field, value);
+  backgroundSwatch.title = '修改底色';
+  backgroundSwatch.setAttribute('aria-label', '修改底色');
+  if (background) backgroundSwatch.dataset.touched = '1';
+  backgroundField.append(backgroundSwatch);
+
+  input.style.color = textSwatch.value;
   input.addEventListener('input', () => {
-    if (!swatch.dataset.touched && ROBOT_INFO_TAG_FIELDS.has(field)) {
-      swatch.value = robotDefaultTextColor(field, input.value);
-      input.style.color = swatch.value;
+    if (ROBOT_INFO_TAG_FIELDS.has(field)) {
+      if (!textSwatch.dataset.touched) {
+        textSwatch.value = robotDefaultTextColor(field, input.value);
+        input.style.color = textSwatch.value;
+      }
+      if (!backgroundSwatch.dataset.touched) {
+        backgroundSwatch.value = robotDefaultBackgroundColor(field, input.value);
+      }
     }
   });
-  swatch.addEventListener('input', () => {
-    swatch.dataset.touched = '1';
-    input.style.color = swatch.value;
+  textSwatch.addEventListener('input', () => {
+    textSwatch.dataset.touched = '1';
+    input.style.color = textSwatch.value;
   });
-  wrap.append(input, swatch);
+  backgroundSwatch.addEventListener('input', () => {
+    backgroundSwatch.dataset.touched = '1';
+  });
+  wrap.append(input, textField, backgroundField);
   return wrap;
 }
 
@@ -880,17 +929,20 @@ function renderRobotInfoTable() {
       const td = document.createElement('td');
       const value = row[field] || '';
       const color = row.colors?.[field] || '';
+      const background = row.backgrounds?.[field] || '';
       if (robotInfoEditing) {
         td.className = 'robot-edit-cell' + (field === 'notes' ? ' robot-note' : '');
-        td.append(robotInfoCellInput(field, value, color));
+        td.append(robotInfoCellInput(field, value, color, background));
       } else if (ROBOT_INFO_TAG_FIELDS.has(field)) {
         const tag = node('span', value, 'robot-tag ' + (robotTagTones[value] || 'blue'));
         if (color) tag.style.color = color;
+        if (background) tag.style.backgroundColor = background;
         td.append(tag);
       } else {
         if (field === 'notes') td.className = 'robot-note';
         td.textContent = value;
         if (color) td.style.color = color;
+        if (background) td.style.backgroundColor = background;
       }
       tr.append(td);
     }
@@ -909,7 +961,8 @@ function renderRobotInfoTable() {
 function normalizeRobotInfoRow(row) {
   const normalized = {
     id: typeof row?.id === 'string' && row.id ? row.id : crypto.randomUUID(),
-    colors: {}
+    colors: {},
+    backgrounds: {}
   };
   for (const field of ROBOT_INFO_FIELDS) {
     normalized[field] = typeof row?.[field] === 'string' ? row[field] : String(row?.[field] ?? '');
@@ -919,6 +972,14 @@ function normalizeRobotInfoRow(row) {
       const color = row.colors[field];
       if (typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color)) {
         normalized.colors[field] = color.toLowerCase();
+      }
+    }
+  }
+  if (row && typeof row.backgrounds === 'object') {
+    for (const field of ROBOT_INFO_FIELDS) {
+      const background = row.backgrounds[field];
+      if (typeof background === 'string' && /^#[0-9a-f]{6}$/i.test(background)) {
+        normalized.backgrounds[field] = background.toLowerCase();
       }
     }
   }
@@ -1010,13 +1071,20 @@ function syncRobotInfoDraftFromDom() {
     const index = Number(tr.dataset.index);
     if (!Number.isInteger(index) || !rows[index]) continue;
     rows[index].colors = rows[index].colors || {};
+    rows[index].backgrounds = rows[index].backgrounds || {};
     for (const field of ROBOT_INFO_FIELDS) {
       const input = tr.querySelector('[data-field="' + field + '"]');
       if (input) rows[index][field] = input.value.trim();
       const swatch = tr.querySelector('[data-color-field="' + field + '"]');
-      if (!swatch) continue;
-      if (swatch.dataset.touched === '1') rows[index].colors[field] = swatch.value;
-      else delete rows[index].colors[field];
+      if (swatch) {
+        if (swatch.dataset.touched === '1') rows[index].colors[field] = swatch.value;
+        else delete rows[index].colors[field];
+      }
+      const backgroundSwatch = tr.querySelector('[data-background-field="' + field + '"]');
+      if (backgroundSwatch) {
+        if (backgroundSwatch.dataset.touched === '1') rows[index].backgrounds[field] = backgroundSwatch.value;
+        else delete rows[index].backgrounds[field];
+      }
     }
   }
   return rows;
@@ -1024,10 +1092,14 @@ function syncRobotInfoDraftFromDom() {
 
 function startRobotInfoEdit() {
   if (robotInfoSaving) return;
-  robotInfoDraft = robotInfoData.map(row => ({...row, colors: {...(row.colors || {})}}));
+  robotInfoDraft = robotInfoData.map(row => ({
+    ...row,
+    colors: {...(row.colors || {})},
+    backgrounds: {...(row.backgrounds || {})}
+  }));
   robotInfoEditing = true;
   setRobotInfoEditControls(true);
-  setRobotInfoStatus('可新增/删除行；点击每个单元格右侧色块修改文字颜色。');
+  setRobotInfoStatus('可新增/删除行；点击单元格右侧“字/底”色块修改文字颜色和底色。');
   renderRobotInfoTable();
 }
 
@@ -1064,7 +1136,11 @@ function deleteRobotInfoRow(index) {
 
 async function saveRobotInfoEdits() {
   if (robotInfoSaving) return;
-  const previousRows = robotInfoData.map(row => ({...row, colors: {...(row.colors || {})}}));
+  const previousRows = robotInfoData.map(row => ({
+    ...row,
+    colors: {...(row.colors || {})},
+    backgrounds: {...(row.backgrounds || {})}
+  }));
   const rows = syncRobotInfoDraftFromDom();
   if (rows.some(row => !row.name)) {
     setRobotInfoStatus('机器狗编号不能为空。');
@@ -1078,7 +1154,11 @@ async function saveRobotInfoEdits() {
   setRobotInfoStatus('保存中…');
   try {
     await persistRobotInfoData(rows);
-    robotInfoData = rows.map(row => ({...row, colors: {...row.colors}}));
+    robotInfoData = rows.map(row => ({
+      ...row,
+      colors: {...row.colors},
+      backgrounds: {...row.backgrounds}
+    }));
     robotInfoDraft = [];
     robotInfoEditing = false;
     setRobotInfoEditControls(false);
