@@ -375,6 +375,9 @@ main.repair-page > :not(#repairTableView):not(#openRobotInfo){display:none !impo
   .repair-meta-grid > :nth-last-child(-n+3){border-bottom:0}
   .repair-sheet-head h2{font-size:20px}
 }
+.repair-qr-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.repair-qr-grid .feedback-qr-row{margin-bottom:0}
+@media (max-width:900px){.repair-qr-grid{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -544,163 +547,52 @@ main.repair-page > :not(#repairTableView):not(#openRobotInfo){display:none !impo
   <div class="test-page-head">
     <div>
       <h1 id="repairHeading">维修表</h1>
-      <p class="feedback-sub">四足机器人维护检查表、维修记录表</p>
+      <p class="feedback-sub">扫描二维码填写维护检查表、维修记录表；下方查看已保存记录</p>
       <p id="repairMessage" class="feedback-status" role="status"></p>
     </div>
     <div class="feedback-actions">
       <button id="refreshRepairs" type="button">刷新</button>
     </div>
   </div>
+  <div class="repair-qr-grid">
+    <div class="feedback-qr-row">
+      <img src="maintenance-form-qr.png" alt="维护检查表填写二维码">
+      <div>
+        <strong>扫码填写维护检查表</strong>
+        <p>需要先登录网站账号；保存后会显示在下方维护检查表记录中。</p>
+        <a href="maintenance-entry.html?form=maintenance" target="_blank" rel="noopener">打开填写页面</a>
+      </div>
+    </div>
+    <div class="feedback-qr-row">
+      <img src="repair-form-qr.png" alt="维修记录表填写二维码">
+      <div>
+        <strong>扫码填写维修记录表</strong>
+        <p>需要先登录网站账号；保存后会显示在下方维修记录表记录中。</p>
+        <a href="maintenance-entry.html?form=repair" target="_blank" rel="noopener">打开填写页面</a>
+      </div>
+    </div>
+  </div>
   <div class="feedback-tab-bar" role="tablist" aria-label="维修表视图">
     <button id="repairTabMaintenance" class="feedback-tab active" type="button" role="tab" aria-selected="true">维护检查表</button>
     <button id="repairTabRecord" class="feedback-tab" type="button" role="tab" aria-selected="false">维修记录表</button>
   </div>
-
   <div id="repairMaintenancePanel" class="feedback-tab-panel repair-tab-panel" role="tabpanel" aria-labelledby="repairTabMaintenance">
-    <form id="maintenanceForm" class="repair-form" autocomplete="off">
-      <div class="repair-sheet-head">
-        <div>
-          <div class="repair-company">光年创新（深圳）科技有限公司</div>
-          <h2>四足机器人维护检查表</h2>
-          <p class="repair-sheet-code">LTR-ASS001_V1.0</p>
-        </div>
-        <label class="repair-form-no">表单号<input name="formNo" value="ASS001-" required maxlength="80"></label>
-      </div>
-      <div class="repair-meta-grid">
-        <label>机器人编号<input name="robotNo" required maxlength="80"></label>
-        <label>维护地点<input name="location" maxlength="120"></label>
-        <label>维护人员<input name="personnel" maxlength="80"></label>
-        <label>维护开始时间<input name="startTime" type="datetime-local"></label>
-        <label>维护结束时间<input name="endTime" type="datetime-local"></label>
-        <div class="repair-meta-empty" aria-hidden="true"></div>
-        <label>电源控制板软件版本<input name="powerVersion" maxlength="80"></label>
-        <label>驱动板软件版本<input name="driverVersion" maxlength="80"></label>
-        <label>验收人员<input name="acceptor" maxlength="80"></label>
-      </div>
-      <div class="repair-table-wrap">
-        <table class="repair-table repair-checklist-table">
-          <thead><tr><th scope="col">类型</th><th scope="col">序号/检查项目</th><th scope="col">检查结果</th><th scope="col">异常说明/实测值</th></tr></thead>
-          <tbody id="maintenanceChecklistBody"></tbody>
-        </table>
-      </div>
-      <p class="repair-hint">填写说明：每项勾选“正常 / 异常”，异常情况及实测值填写在记录栏。</p>
-      <h3 class="repair-section-title">异常处理及复检记录</h3>
-      <div class="repair-table-wrap">
-        <table class="repair-table repair-anomaly-table">
-          <thead><tr><th scope="col">异常内容/维修表单号</th><th scope="col">处理方案</th><th scope="col">复检结果</th></tr></thead>
-          <tbody id="maintenanceAnomalyBody"></tbody>
-        </table>
-      </div>
-      <label class="repair-notes">备注<textarea name="notes" rows="3"></textarea></label>
-      <p class="repair-hint">1. 此表完成填写后需拍照/扫描至项目管理人员登记入库。<br>2. 简单异常处理及复检记录可随表记录，复杂问题需使用维修记录表详细记录，填写维修表单号绑定。</p>
-      <div class="repair-form-actions">
-        <button type="submit" class="repair-primary-btn">保存维护检查表</button>
-        <button type="button" id="maintenanceReset" class="repair-reset-btn">新建/清空</button>
-        <span id="maintenanceFormMessage" class="repair-form-message" role="status"></span>
-      </div>
-    </form>
     <div class="repair-records">
       <div class="repair-records-head"><h3>已保存的维护检查表</h3><span id="maintenanceRecordCount"></span></div>
       <div class="repair-records-wrap">
         <table class="repair-records-table">
-          <thead><tr><th>表单号</th><th>机器人编号</th><th>日期</th><th>维护人员</th><th>保存人</th><th>更新时间</th><th>操作</th></tr></thead>
+          <thead><tr><th>表单号</th><th>机器人编号</th><th>日期</th><th>维护人员</th><th>保存人</th><th>更新时间</th></tr></thead>
           <tbody id="maintenanceRecordsBody"></tbody>
         </table>
       </div>
     </div>
   </div>
-
   <div id="repairRecordPanel" class="feedback-tab-panel repair-tab-panel" role="tabpanel" aria-labelledby="repairTabRecord" hidden>
-    <form id="repairRecordForm" class="repair-form" autocomplete="off">
-      <div class="repair-sheet-head">
-        <div>
-          <div class="repair-company">光年创新（深圳）科技有限公司</div>
-          <h2>四足机器人维修记录表</h2>
-          <p class="repair-sheet-code">LTR-ASS002_V1.0</p>
-        </div>
-        <label class="repair-form-no">表单号<input name="formNo" value="ASS002-" required maxlength="80"></label>
-      </div>
-      <div class="repair-meta-grid">
-        <label>机器人编号<input name="robotNo" required maxlength="80"></label>
-        <label>维修地点<input name="location" maxlength="120"></label>
-        <label>维修人员<input name="personnel" maxlength="80"></label>
-        <label>故障日期<input name="faultDate" type="date"></label>
-        <label>维修日期<input name="repairDate" type="date"></label>
-        <label>维修工时<input name="repairHours" maxlength="40" placeholder="例如：2 小时"></label>
-        <label>电源控制板软件版本<input name="powerVersion" maxlength="80"></label>
-        <label>驱动板软件版本<input name="driverVersion" maxlength="80"></label>
-        <label>验收人员<input name="acceptor" maxlength="80"></label>
-      </div>
-      <div class="repair-table-wrap">
-        <table class="repair-table repair-detail-table">
-          <thead><tr><th colspan="2">维修记录详情</th></tr></thead>
-          <tbody>
-            <tr>
-              <th scope="row" class="repair-detail-label">故障现象记录</th>
-              <td class="repair-detail-cell">
-                <div class="repair-check-line">
-                  <span>故障分类：</span>
-                  <label><input type="checkbox" name="faultCategories" value="机械故障">机械故障</label>
-                  <label><input type="checkbox" name="faultCategories" value="电气故障">电气故障</label>
-                  <label>其他 <input type="text" name="faultCategoryOther" maxlength="120" placeholder="请填写"></label>
-                </div>
-                <label class="repair-block-label">详细描述<textarea name="faultDescription" rows="4"></textarea></label>
-              </td>
-            </tr>
-            <tr>
-              <th scope="row" class="repair-detail-label">故障原因定位</th>
-              <td class="repair-detail-cell">
-                <div class="repair-check-line">
-                  <span>根因定位：</span>
-                  <label><input type="checkbox" name="rootCauses" value="设计缺陷">设计缺陷</label>
-                  <label><input type="checkbox" name="rootCauses" value="物料问题">物料问题</label>
-                  <label><input type="checkbox" name="rootCauses" value="制造工艺">制造工艺</label>
-                  <label><input type="checkbox" name="rootCauses" value="使用不当">使用不当</label>
-                  <label><input type="checkbox" name="rootCauses" value="软件 Bug">软件 Bug</label>
-                  <label><input type="checkbox" name="rootCauses" value="老化磨损">老化磨损</label>
-                  <label><input type="checkbox" name="rootCauses" value="环境因素">环境因素</label>
-                  <label>其他 <input type="text" name="rootCauseOther" maxlength="120" placeholder="请填写"></label>
-                </div>
-                <label class="repair-block-label">详细描述<textarea name="rootDescription" rows="4"></textarea></label>
-              </td>
-            </tr>
-            <tr>
-              <th scope="row" class="repair-detail-label">维修处理方案</th>
-              <td class="repair-detail-cell"><textarea name="repairPlan" rows="4"></textarea></td>
-            </tr>
-            <tr>
-              <th scope="row" class="repair-detail-label">维修测试结果</th>
-              <td class="repair-detail-cell">
-                <div class="repair-result-block">
-                  <label><input type="radio" name="testResult" value="完全修复"> 完全修复，设备运行正常、各项功能达标</label>
-                  <label><input type="radio" name="testResult" value="临时修复"> 临时修复，仍存在轻微隐患，备注：<input type="text" name="testTempNote" maxlength="200"></label>
-                  <label><input type="radio" name="testResult" value="未修复"> 未修复，后续处理方案：<input type="text" name="testFollowup" maxlength="200"></label>
-                </div>
-              </td>
-            </tr>
-            <tr>
-              <th scope="row" class="repair-detail-label">预防改进措施</th>
-              <td class="repair-detail-cell"><textarea name="prevention" rows="4"></textarea></td>
-            </tr>
-            <tr>
-              <th scope="row" class="repair-detail-label">其他附件<br>（旧件去向等）</th>
-              <td class="repair-detail-cell"><textarea name="attachments" rows="3"></textarea></td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-      <p class="repair-hint">备注：此表完成填写后需拍照/扫描至项目管理人员登记入库。</p>
-      <div class="repair-form-actions">
-        <button type="submit" class="repair-primary-btn">保存维修记录表</button>
-        <button type="button" id="repairRecordReset" class="repair-reset-btn">新建/清空</button>
-        <span id="repairRecordFormMessage" class="repair-form-message" role="status"></span>
-      </div>
-    </form>
     <div class="repair-records">
       <div class="repair-records-head"><h3>已保存的维修记录表</h3><span id="repairRecordCount"></span></div>
       <div class="repair-records-wrap">
         <table class="repair-records-table">
-          <thead><tr><th>表单号</th><th>机器人编号</th><th>日期</th><th>维修人员</th><th>保存人</th><th>更新时间</th><th>操作</th></tr></thead>
+          <thead><tr><th>表单号</th><th>机器人编号</th><th>日期</th><th>维修人员</th><th>保存人</th><th>更新时间</th></tr></thead>
           <tbody id="repairRecordsBody"></tbody>
         </table>
       </div>
@@ -1693,43 +1585,12 @@ function closeTestFeedback() {
 }
 
 const REPAIR_RECORDS_TABLE = 'maintenance_records';
-const MAINTENANCE_CHECKS = [
-  { no: 1, category: '静态检查', text: '壳体、电机连接处螺丝是否松动或缺失?' },
-  { no: 2, category: '静态检查', text: '各个自由度关节电机旋转转动是否平顺?' },
-  { no: 3, category: '静态检查', text: '腿部是否存在异常晃动?' },
-  { no: 4, category: '静态检查', text: '轮毂螺钉是否松动，轮胎磨损是否异常?' },
-  { no: 5, category: '静态检查', text: '轮毂、膝关节电机线束接头是否松动?' },
-  { no: 6, category: '静态检查', text: '外壳漏电或者与信号地导通?' },
-  { no: 7, category: '静态检查', text: '主板、电源控制板接头是否松动，胶是否脱落?' },
-  { no: 8, category: '静态检查', text: '机舱内、腿部线束是否有破损?' },
-  { no: 9, category: '静态检查', text: '四条 CAN 总线阻抗 60Ω+10%?' },
-  { no: 10, category: '静态检查', text: '急停按钮能否正常旋停? 阻尼感是否异常?' },
-  { no: 11, category: '静态检查', text: '千兆网口、USB3.0 能否按照正常速率协商连接?' },
-  { no: 12, category: '静态检查', text: '当前电池电量是否与 VOUT 电压匹配?' },
-  { no: 13, category: '动态检查', text: '零位是否正常?' },
-  { no: 14, category: '动态检查', text: '能否正常进入运控、站立、蹲下、阻尼模式?' },
-  { no: 15, category: '动态检查', text: '前进、后退、左转、右转、左右平移是否顺?' },
-  { no: 16, category: '动态检查', text: '持续站立 10min 后，逐个电机检查是否存在异常发热?' }
-];
-const REPAIR_FORM_CONFIG = {
-  maintenance: {
-    formId: 'maintenanceForm',
-    messageId: 'maintenanceFormMessage',
-    recordsBodyId: 'maintenanceRecordsBody',
-    recordCountId: 'maintenanceRecordCount',
-    defaultPrefix: 'ASS001-'
-  },
-  repair: {
-    formId: 'repairRecordForm',
-    messageId: 'repairRecordFormMessage',
-    recordsBodyId: 'repairRecordsBody',
-    recordCountId: 'repairRecordCount',
-    defaultPrefix: 'ASS002-'
-  }
+const REPAIR_RECORD_CONFIG = {
+  maintenance: { recordsBodyId: 'maintenanceRecordsBody', recordCountId: 'maintenanceRecordCount' },
+  repair: { recordsBodyId: 'repairRecordsBody', recordCountId: 'repairRecordCount' }
 };
 let repairActiveTab = 'maintenance';
 let repairRecords = { maintenance: [], repair: [] };
-let repairEditing = { maintenance: null, repair: null };
 let repairLoading = false;
 
 function setMainPage(page) {
@@ -1745,150 +1606,6 @@ function setMainPage(page) {
   byId('navRepairTable').classList.toggle('active', mode === 'repair');
 }
 
-function renderMaintenanceFormRows() {
-  const checklistBody = byId('maintenanceChecklistBody');
-  if (!checklistBody) return;
-  const categoryCounts = {};
-  for (const item of MAINTENANCE_CHECKS) {
-    categoryCounts[item.category] = (categoryCounts[item.category] || 0) + 1;
-  }
-  const rows = [];
-  let lastCategory = '';
-  for (const item of MAINTENANCE_CHECKS) {
-    const tr = document.createElement('tr');
-    if (item.category !== lastCategory) {
-      lastCategory = item.category;
-      const category = node('th', item.category, 'repair-category');
-      category.rowSpan = categoryCounts[item.category];
-      category.scope = 'row';
-      tr.append(category);
-    }
-    tr.append(node('td', item.no + '、' + item.text, 'repair-item-col'));
-    const resultCell = document.createElement('td');
-    const resultOptions = node('div', null, 'repair-result-options');
-    for (const result of ['正常', '异常']) {
-      const label = document.createElement('label');
-      const input = document.createElement('input');
-      input.type = 'radio';
-      input.name = 'check_' + item.no + '_result';
-      input.value = result;
-      label.append(input, document.createTextNode(result));
-      resultOptions.append(label);
-    }
-    resultCell.append(resultOptions);
-    tr.append(resultCell);
-    const noteCell = document.createElement('td');
-    const noteInput = document.createElement('input');
-    noteInput.type = 'text';
-    noteInput.name = 'check_' + item.no + '_note';
-    noteInput.placeholder = '异常说明/实测值';
-    noteInput.maxLength = 300;
-    noteCell.append(noteInput);
-    tr.append(noteCell);
-    rows.push(tr);
-  }
-  checklistBody.replaceChildren(...rows);
-
-  const anomalyBody = byId('maintenanceAnomalyBody');
-  if (!anomalyBody) return;
-  const anomalyRows = [];
-  for (let index = 1; index <= 3; index++) {
-    const tr = document.createElement('tr');
-    const fields = [
-      { name: 'anomaly_' + index + '_content', placeholder: '异常内容/维修表单号', tag: 'input' },
-      { name: 'anomaly_' + index + '_plan', placeholder: '处理方案', tag: 'textarea' },
-      { name: 'anomaly_' + index + '_result', placeholder: '复检结果', tag: 'input' }
-    ];
-    for (const field of fields) {
-      const td = document.createElement('td');
-      const control = document.createElement(field.tag);
-      control.name = field.name;
-      control.placeholder = field.placeholder;
-      if (field.tag === 'textarea') control.rows = 2;
-      else control.type = 'text';
-      td.append(control);
-      tr.append(td);
-    }
-    anomalyRows.push(tr);
-  }
-  anomalyBody.replaceChildren(...anomalyRows);
-}
-
-function formDataToObject(form) {
-  const data = {};
-  for (const [name, raw] of new FormData(form).entries()) {
-    const value = String(raw);
-    if (Object.prototype.hasOwnProperty.call(data, name)) {
-      if (Array.isArray(data[name])) data[name].push(value);
-      else data[name] = [data[name], value];
-    } else {
-      data[name] = value;
-    }
-  }
-  return data;
-}
-
-function setFormValues(form, data) {
-  for (const element of form.elements) {
-    if (!element.name) continue;
-    const stored = data[element.name];
-    if (element.type === 'checkbox') {
-      const selected = Array.isArray(stored) ? stored.map(String) : stored == null || stored === '' ? [] : [String(stored)];
-      element.checked = selected.includes(element.value);
-    } else if (element.type === 'radio') {
-      element.checked = String(stored ?? '') === element.value;
-    } else {
-      element.value = stored == null ? '' : String(stored);
-    }
-  }
-}
-
-function updateRepairSaveButton(type) {
-  const config = REPAIR_FORM_CONFIG[type];
-  if (!config) return;
-  const form = byId(config.formId);
-  const button = form?.querySelector('button[type="submit"]');
-  if (!button) return;
-  if (repairEditing[type]) {
-    button.textContent = '保存修改';
-  } else {
-    button.textContent = type === 'maintenance' ? '保存维护检查表' : '保存维修记录表';
-  }
-}
-
-function setRepairFormMessage(type, message, isError = false) {
-  const config = REPAIR_FORM_CONFIG[type];
-  if (!config) return;
-  const element = byId(config.messageId);
-  if (!element) return;
-  element.textContent = message;
-  element.classList.toggle('is-error', Boolean(isError));
-}
-
-function prefillRepairPersonnel() {
-  for (const type of ['maintenance', 'repair']) {
-    const config = REPAIR_FORM_CONFIG[type];
-    const form = byId(config.formId);
-    const field = form?.elements?.personnel;
-    if (field && !field.value) field.value = currentActor || '';
-  }
-}
-
-function resetRepairForm(type) {
-  const config = REPAIR_FORM_CONFIG[type];
-  const form = byId(config.formId);
-  if (!form) return;
-  form.reset();
-  repairEditing[type] = null;
-  const formNo = form.elements.formNo;
-  if (formNo && !formNo.value) formNo.value = config.defaultPrefix;
-  if (form.elements.personnel && !form.elements.personnel.value) {
-    form.elements.personnel.value = currentActor || '';
-  }
-  updateRepairSaveButton(type);
-  setRepairFormMessage(type, '', false);
-}
-
 function setRepairTab(tab) {
   const type = tab === 'repair' ? 'repair' : 'maintenance';
   repairActiveTab = type;
@@ -1899,17 +1616,6 @@ function setRepairTab(tab) {
   byId('repairTabRecord').setAttribute('aria-selected', String(!maintenanceActive));
   byId('repairMaintenancePanel').hidden = !maintenanceActive;
   byId('repairRecordPanel').hidden = maintenanceActive;
-}
-
-function repairRecordDate(type, data) {
-  const values = type === 'maintenance'
-    ? [data.startTime, data.endTime]
-    : [data.repairDate, data.faultDate];
-  for (const value of values) {
-    const text = String(value || '');
-    if (/^\d{4}-\d{2}-\d{2}/.test(text)) return text.slice(0, 10);
-  }
-  return null;
 }
 
 async function loadRepairRecords() {
@@ -1934,7 +1640,7 @@ async function loadRepairRecords() {
       const total = repairRecords.maintenance.length + repairRecords.repair.length;
       message.textContent = total
         ? '共 ' + total + ' 条维修记录：维护检查表 ' + repairRecords.maintenance.length + ' 条，维修记录表 ' + repairRecords.repair.length + ' 条'
-        : '暂无维修表记录。';
+        : '暂无维修记录。';
     }
   } catch (error) {
     console.error(error);
@@ -1945,7 +1651,7 @@ async function loadRepairRecords() {
 }
 
 function renderRepairRecords(type) {
-  const config = REPAIR_FORM_CONFIG[type];
+  const config = REPAIR_RECORD_CONFIG[type];
   const body = byId(config.recordsBodyId);
   if (!body) return;
   const rows = repairRecords[type] || [];
@@ -1954,7 +1660,7 @@ function renderRepairRecords(type) {
   if (!rows.length) {
     const tr = document.createElement('tr');
     const td = node('td', '暂无记录', 'repair-record-empty');
-    td.colSpan = 7;
+    td.colSpan = 6;
     tr.append(td);
     body.replaceChildren(tr);
     return;
@@ -1967,73 +1673,8 @@ function renderRepairRecords(type) {
     tr.append(node('td', row.personnel || row.data?.personnel || '—'));
     tr.append(node('td', row.created_by || '—'));
     tr.append(node('td', formatActivityTime(row.updated_at || row.created_at) || '—'));
-    const actionCell = document.createElement('td');
-    const loadButton = node('button', '载入', 'repair-record-action');
-    loadButton.type = 'button';
-    loadButton.addEventListener('click', () => loadRepairRecord(type, row));
-    actionCell.append(loadButton);
-    tr.append(actionCell);
     return tr;
   }));
-}
-
-function loadRepairRecord(type, row) {
-  const config = REPAIR_FORM_CONFIG[type];
-  const form = byId(config.formId);
-  const data = Object.assign({}, row.data || {});
-  if (!data.formNo && row.form_no) data.formNo = row.form_no;
-  if (!data.robotNo && row.robot_no) data.robotNo = row.robot_no;
-  if (!data.location && row.location) data.location = row.location;
-  if (!data.personnel && row.personnel) data.personnel = row.personnel;
-  setRepairTab(type);
-  setFormValues(form, data);
-  repairEditing[type] = row.id;
-  updateRepairSaveButton(type);
-  setRepairFormMessage(type, '正在编辑：' + (row.form_no || row.data?.formNo || '未填写表单号'), false);
-  form.scrollIntoView({ behavior: 'smooth', block: 'start' });
-}
-
-async function saveRepairRecord(type, event) {
-  event.preventDefault();
-  const config = REPAIR_FORM_CONFIG[type];
-  const form = byId(config.formId);
-  const data = formDataToObject(form);
-  const editingId = repairEditing[type];
-  const payload = {
-    form_type: type,
-    form_no: data.formNo || '',
-    robot_no: data.robotNo || '',
-    location: data.location || '',
-    personnel: data.personnel || '',
-    record_date: repairRecordDate(type, data),
-    data
-  };
-  setRepairFormMessage(type, '正在保存…', false);
-  try {
-    let result;
-    if (editingId) {
-      result = await sb
-        .from(REPAIR_RECORDS_TABLE)
-        .update({ ...payload, updated_at: new Date().toISOString() })
-        .eq('id', editingId)
-        .select()
-        .single();
-    } else {
-      result = await sb
-        .from(REPAIR_RECORDS_TABLE)
-        .insert({ ...payload, created_by: currentActor || null })
-        .select()
-        .single();
-    }
-    if (result.error) throw result.error;
-    repairEditing[type] = result.data.id;
-    updateRepairSaveButton(type);
-    await loadRepairRecords();
-    setRepairFormMessage(type, '已保存。', false);
-  } catch (error) {
-    console.error(error);
-    setRepairFormMessage(type, '保存失败：' + (error?.message || '请检查登录状态或网络。'), true);
-  }
 }
 
 function openRepairTable() {
@@ -2046,7 +1687,6 @@ function openRepairTable() {
   setMainPage('repair');
   window.scrollTo({ top: 0, behavior: 'smooth' });
   setRepairTab(repairActiveTab);
-  prefillRepairPersonnel();
   loadRepairRecords();
 }
 
@@ -2059,13 +1699,7 @@ function bindRepairPage() {
   byId('repairTabMaintenance').onclick = () => setRepairTab('maintenance');
   byId('repairTabRecord').onclick = () => setRepairTab('repair');
   byId('refreshRepairs').onclick = () => loadRepairRecords();
-  byId('maintenanceForm').addEventListener('submit', event => saveRepairRecord('maintenance', event));
-  byId('repairRecordForm').addEventListener('submit', event => saveRepairRecord('repair', event));
-  byId('maintenanceReset').onclick = () => resetRepairForm('maintenance');
-  byId('repairRecordReset').onclick = () => resetRepairForm('repair');
-  renderMaintenanceFormRows();
-  updateRepairSaveButton('maintenance');
-  updateRepairSaveButton('repair');
+  setRepairTab(repairActiveTab);
 }
 
 bindRepairPage();
