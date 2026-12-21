@@ -106,6 +106,15 @@ body.drawer-open .drawer-trigger,body.modal-open .drawer-trigger{opacity:0;point
 .feedback-tab:hover{background:#e8f4f1}
 .feedback-tab.active{background:white;border-color:var(--line);color:var(--teal)}
 .feedback-tab-panel{display:flex;flex-direction:column;flex:1;min-height:0}
+.test-table-page{display:flex;flex-direction:column;gap:12px}
+.test-table-page[hidden]{display:none}
+.test-page-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.test-page-head h1{margin:0}
+.test-table-page .feedback-tab-panel{flex:1 0 auto}
+.test-table-page .feedback-table-wrap{flex:none;max-height:68vh}
+.test-table-page .feedback-walk-panel{min-height:680px}
+main.test-page > :not(#testTableView){display:none !important}
+
 .feedback-tab-panel[hidden]{display:none}
 .feedback-walk-panel .walk-embed-head{align-items:flex-start;flex:0 0 auto;margin-bottom:10px}
 .feedback-walk-panel .walk-embed-head h3{margin:0;font-size:18px}
@@ -365,6 +374,92 @@ button.stat[aria-pressed="true"]{background:#e8f4f0;color:inherit;box-shadow:0 0
 <button id="resetFilters" type="button">清除全部筛选</button>
   </div>
 </aside>
+<section id="testTableView" class="test-table-page" hidden aria-labelledby="feedbackHeading">
+    <div class="test-page-head">
+      <div>
+        <h1 id="feedbackHeading">测试表</h1>
+        <p class="feedback-sub">登录后的用户扫码填写，提交人、提交时间自动记录</p>
+        <p id="feedbackMessage" class="feedback-status" role="status"></p>
+      </div>
+      <div class="feedback-actions">
+        <button id="refreshFeedback" type="button">刷新</button>
+      </div>
+    </div>
+    <div class="feedback-tab-bar" role="tablist" aria-label="测试表视图">
+      <button id="feedbackTabRecords" class="feedback-tab active" type="button" role="tab" aria-selected="true">测试记录</button>
+      <button id="feedbackTabWalk" class="feedback-tab" type="button" role="tab" aria-selected="false">行走路径</button>
+    </div>
+    <div id="feedbackRecordsPanel" class="feedback-tab-panel feedback-records-panel" role="tabpanel" aria-labelledby="feedbackTabRecords">
+      <div class="feedback-qr-row">
+      <img id="feedbackQrImage" src="test-feedback-qr.png" alt="测试表填写二维码">
+      <div>
+        <strong>扫码填写测试表</strong>
+        <p>需要先登录网站账号；提交人和提交时间自动记录</p>
+        <a id="feedbackFormLink" href="test-feedback.html" target="_blank" rel="noopener">打开填写页面</a>
+      </div>
+    </div>
+    <div class="feedback-table-wrap">
+      <table class="feedback-table">
+        <thead>
+          <tr>
+            <th scope="col" class="feedback-index">#</th>
+            <th scope="col">机器狗编号</th>
+            <th scope="col">提交时间</th>
+            <th scope="col">提交人</th>
+            <th scope="col">测试日期</th>
+            <th scope="col">测试距离</th>
+            <th scope="col">测试路径截图</th>
+            <th scope="col">是否需要维修</th>
+            <th scope="col">需要维修的具体内容及截图</th>
+            <th scope="col">测试人员</th>
+            <th scope="col">防水测试内容</th>
+            <th scope="col">防水测试视频</th>
+          </tr>
+        </thead>
+        <tbody id="feedbackBody"></tbody>
+      </table>
+    </div>
+    </div>
+
+    <div id="feedbackWalkPanel" class="feedback-tab-panel feedback-walk-panel" role="tabpanel" aria-labelledby="feedbackTabWalk" hidden>
+    <div class="modal-head walk-embed-head">
+      <div>
+        <h3 id="walkPathsHeading">机器狗行走路径</h3>
+        <p class="walk-paths-sub">按机器狗编号筛选，自动提取路线，并配准到深圳福田保税区/福民附近参考地图</p>
+        <p id="walkPathsMessage" class="walk-paths-status" role="status"></p>
+      </div>
+    </div>
+    <div class="walk-paths-toolbar">
+      <label>机器狗编号 <select id="walkDogFilter"></select></label>
+      <label>叠合透明度 <input id="walkOpacity" type="range" min="10" max="100" value="65"></label>
+      <span id="walkOpacityValue" class="walk-opacity-value">65%</span>
+    </div>
+    <div class="walk-paths-body">
+      <section class="walk-canvas-panel">
+        <div id="walkCalibrationBar" class="walk-calibration-bar" hidden>
+          <div class="walk-calibration-title">人工校准 <span id="walkCalibrationLabel"></span></div>
+          <div class="walk-calibration-actions">
+            <button id="walkCalibrationUndo" type="button">撤销一笔</button>
+            <button id="walkCalibrationClear" type="button">清空</button>
+            <button id="walkCalibrationRestore" type="button">恢复自动路线</button>
+            <button id="walkCalibrationSave" type="button" class="walk-calibration-save">保存</button>
+            <button id="walkCalibrationCancel" type="button">退出</button>
+          </div>
+        </div>
+        <div class="walk-canvas-wrap">
+          <div id="walkLayers" class="walk-canvas"></div>
+          <div id="walkCanvasEmpty" class="walk-empty" hidden>暂无路径截图</div>
+          <div class="walk-map-credit">底图 © 高德地图 · 福田保税区/福民附近</div>
+        </div>
+        <p class="walk-hint">底图：深圳福田保税区/福民附近（高德地图）；路线按地图位置配准叠合，颜色用于区分不同测试。</p>
+      </section>
+      <aside class="walk-side">
+        <div class="walk-side-head">路径图层 <span id="walkLayerCount"></span></div>
+        <div id="walkLayerList" class="walk-layer-list"></div>
+      </aside>
+    </div>
+    </div>
+</section>
 </main>
 <div id="authScreen" class="modal auth-screen">
   <div class="modal-card auth-card" role="dialog" aria-modal="true" aria-labelledby="authHeading">
@@ -451,96 +546,6 @@ button.stat[aria-pressed="true"]{background:#e8f4f0;color:inherit;box-shadow:0 0
         </thead>
         <tbody id="robotInfoBody"></tbody>
       </table>
-    </div>
-  </div>
-</div>
-
-<div id="testFeedbackModal" class="modal" hidden>
-  <div class="modal-card feedback-card" role="dialog" aria-modal="true" aria-labelledby="feedbackHeading">
-    <div class="modal-head">
-      <div>
-        <h2 id="feedbackHeading">测试表</h2>
-        <p class="feedback-sub">登录后的用户扫码填写，提交人、提交时间自动记录</p>
-        <p id="feedbackMessage" class="feedback-status" role="status"></p>
-      </div>
-      <div class="feedback-actions">
-        <button id="refreshFeedback" type="button">刷新</button>
-        <button id="closeTestFeedback" class="icon-btn" type="button" aria-label="关闭">×</button>
-      </div>
-    </div>
-    <div class="feedback-tab-bar" role="tablist" aria-label="测试表视图">
-      <button id="feedbackTabRecords" class="feedback-tab active" type="button" role="tab" aria-selected="true">测试记录</button>
-      <button id="feedbackTabWalk" class="feedback-tab" type="button" role="tab" aria-selected="false">行走路径</button>
-    </div>
-    <div id="feedbackRecordsPanel" class="feedback-tab-panel feedback-records-panel" role="tabpanel" aria-labelledby="feedbackTabRecords">
-      <div class="feedback-qr-row">
-      <img id="feedbackQrImage" src="test-feedback-qr.png" alt="测试表填写二维码">
-      <div>
-        <strong>扫码填写测试表</strong>
-        <p>需要先登录网站账号；提交人和提交时间自动记录</p>
-        <a id="feedbackFormLink" href="test-feedback.html" target="_blank" rel="noopener">打开填写页面</a>
-      </div>
-    </div>
-    <div class="feedback-table-wrap">
-      <table class="feedback-table">
-        <thead>
-          <tr>
-            <th scope="col" class="feedback-index">#</th>
-            <th scope="col">机器狗编号</th>
-            <th scope="col">提交时间</th>
-            <th scope="col">提交人</th>
-            <th scope="col">测试日期</th>
-            <th scope="col">测试距离</th>
-            <th scope="col">测试路径截图</th>
-            <th scope="col">是否需要维修</th>
-            <th scope="col">需要维修的具体内容及截图</th>
-            <th scope="col">测试人员</th>
-            <th scope="col">防水测试内容</th>
-            <th scope="col">防水测试视频</th>
-          </tr>
-        </thead>
-        <tbody id="feedbackBody"></tbody>
-      </table>
-    </div>
-    </div>
-
-    <div id="feedbackWalkPanel" class="feedback-tab-panel feedback-walk-panel" role="tabpanel" aria-labelledby="feedbackTabWalk" hidden>
-    <div class="modal-head walk-embed-head">
-      <div>
-        <h3 id="walkPathsHeading">机器狗行走路径</h3>
-        <p class="walk-paths-sub">按机器狗编号筛选，自动提取路线，并配准到深圳福田保税区/福民附近参考地图</p>
-        <p id="walkPathsMessage" class="walk-paths-status" role="status"></p>
-      </div>
-    </div>
-    <div class="walk-paths-toolbar">
-      <label>机器狗编号 <select id="walkDogFilter"></select></label>
-      <label>叠合透明度 <input id="walkOpacity" type="range" min="10" max="100" value="65"></label>
-      <span id="walkOpacityValue" class="walk-opacity-value">65%</span>
-    </div>
-    <div class="walk-paths-body">
-      <section class="walk-canvas-panel">
-        <div id="walkCalibrationBar" class="walk-calibration-bar" hidden>
-          <div class="walk-calibration-title">人工校准 <span id="walkCalibrationLabel"></span></div>
-          <div class="walk-calibration-actions">
-            <button id="walkCalibrationUndo" type="button">撤销一笔</button>
-            <button id="walkCalibrationClear" type="button">清空</button>
-            <button id="walkCalibrationRestore" type="button">恢复自动路线</button>
-            <button id="walkCalibrationSave" type="button" class="walk-calibration-save">保存</button>
-            <button id="walkCalibrationCancel" type="button">退出</button>
-          </div>
-        </div>
-        <div class="walk-canvas-wrap">
-          <div id="walkLayers" class="walk-canvas"></div>
-          <div id="walkCanvasEmpty" class="walk-empty" hidden>暂无路径截图</div>
-          <div class="walk-map-credit">底图 © 高德地图 · 福田保税区/福民附近</div>
-        </div>
-        <p class="walk-hint">底图：深圳福田保税区/福民附近（高德地图）；路线按地图位置配准叠合，颜色用于区分不同测试。</p>
-      </section>
-      <aside class="walk-side">
-        <div class="walk-side-head">路径图层 <span id="walkLayerCount"></span></div>
-        <div id="walkLayerList" class="walk-layer-list"></div>
-      </aside>
-    </div>
     </div>
   </div>
 </div>
@@ -1380,14 +1385,14 @@ async function loadTestFeedback() {
         }
       }
     }
-    if (byId('testFeedbackModal').hidden) return;
+    if (byId('testTableView').hidden) return;
     renderTestFeedback(rows, signedByPath);
     byId('feedbackMessage').textContent = rows.length
       ? '共 ' + rows.length + ' 条测试表记录' + (mediaNotice ? '；' + mediaNotice : '')
       : '暂无测试表记录。';
   } catch (error) {
     console.error(error);
-    if (byId('testFeedbackModal').hidden) return;
+    if (byId('testTableView').hidden) return;
     renderFeedbackError('读取测试表失败，请检查登录状态或网络。');
     byId('feedbackMessage').textContent = '读取测试表失败，请检查登录状态或网络。';
   } finally {
@@ -1401,10 +1406,11 @@ function openTestFeedback() {
   closeNewIssueDrawer();
   closeFilterDrawer();
   closeRobotInfo(true);
-  byId('testFeedbackModal').hidden = false;
+  byId('app').classList.add('test-page');
+  byId('testTableView').hidden = false;
   byId('navProblemTable').classList.remove('active');
   byId('openTestFeedback').classList.add('active');
-  document.body.classList.add('modal-open');
+  window.scrollTo({ top: 0, behavior: 'smooth' });
   setFeedbackTab('records');
   loadTestFeedback();
 }
@@ -1433,15 +1439,15 @@ function resetWalkPathsView() {
 }
 
 function closeTestFeedback() {
-  const modal = byId('testFeedbackModal');
-  if (!modal) return;
+  const app = byId('app');
+  if (!app) return;
   resetWalkPathsView();
-  modal.hidden = true;
+  byId('testTableView').hidden = true;
+  app.classList.remove('test-page');
   byId('navProblemTable').classList.add('active');
   byId('openTestFeedback').classList.remove('active');
   byId('feedbackBody').replaceChildren();
   byId('feedbackMessage').textContent = '';
-  document.body.classList.remove('modal-open');
 }
 
 function walkDevices() {
@@ -3275,11 +3281,10 @@ byId('walkCalibrationRestore').onclick = restoreAutoWalkRoute;
 byId('walkCalibrationCancel').onclick = () => endWalkCalibration(true);
 byId('walkOpacity').oninput = updateWalkOpacity;
 byId('navProblemTable').onclick = () => {
-  if (!byId('testFeedbackModal').hidden) closeTestFeedback();
+  if (byId('app').classList.contains('test-page')) closeTestFeedback();
   window.scrollTo({ top: 0, behavior: 'smooth' });
 };
 byId('openTestFeedback').onclick = openTestFeedback;
-byId('closeTestFeedback').onclick = closeTestFeedback;
 byId('refreshFeedback').onclick = () => {
   if (feedbackActiveTab === 'walk') {
     if (walkCalibration) endWalkCalibration(false);
@@ -3288,9 +3293,6 @@ byId('refreshFeedback').onclick = () => {
   } else {
     loadTestFeedback();
   }
-};
-byId('testFeedbackModal').onclick = event => {
-  if (event.target === event.currentTarget) closeTestFeedback();
 };
 byId('openRobotInfo').onclick = openRobotInfo;
 byId('closeRobotInfo').onclick = () => closeRobotInfo();
@@ -3315,7 +3317,7 @@ document.addEventListener('visibilitychange', () => {
 });
 document.addEventListener('keydown', event => {
   if (event.key !== 'Escape') return;
-  if (!byId('testFeedbackModal').hidden) closeTestFeedback();
+  if (byId('app').classList.contains('test-page')) closeTestFeedback();
   else if (!byId('robotInfoModal').hidden) closeRobotInfo();
   else if (!byId('editModal').hidden) closeEdit();
   else if (!byId('mediaModal').hidden) closeMediaModal();
