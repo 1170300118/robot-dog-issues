@@ -26,6 +26,8 @@ body.drawer-open{overflow:hidden}
 .drawer-trigger:hover{background:#0d5149}
 .robot-info-trigger{bottom:100px;background:#2e5870}
 .robot-info-trigger:hover{background:#20455a}
+.test-feedback-trigger{bottom:162px;background:#4e617d}
+.test-feedback-trigger:hover{background:#394a62}
 body.drawer-open .drawer-trigger,body.modal-open .drawer-trigger{opacity:0;pointer-events:none}
 .drawer-left{left:0;right:auto;transform:translateX(-100%);box-shadow:12px 0 40px rgba(0,0,0,.2)}
 .drawer-left.open{transform:translateX(0)}
@@ -86,6 +88,33 @@ body.drawer-open .drawer-trigger,body.modal-open .drawer-trigger{opacity:0;point
 .robot-tag.cyan{background:#d7f4f5;color:#176d73}
 .robot-tag.purple{background:#e7e4fb;color:#544197}
 .robot-tag.gray{background:#edf1f3;color:#53666d}
+.feedback-card{width:min(1900px,calc(100vw - 36px));max-height:92vh;padding:20px;display:flex;flex-direction:column;overflow:hidden}
+.feedback-card .modal-head{align-items:flex-start;flex:0 0 auto;margin-bottom:10px}
+.feedback-sub{margin:4px 0 0;color:#536b72;font-size:13px}
+.feedback-status{min-height:1.2em;margin:6px 0 0;color:#536b72;font-size:12px}
+.feedback-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+.feedback-actions > button:not(.icon-btn){padding:7px 12px}
+.feedback-qr-row{display:flex;align-items:center;gap:14px;flex:0 0 auto;padding:10px 14px;margin-bottom:10px;background:#f7fafb;border:1px solid var(--line);border-radius:12px}
+.feedback-qr-row img{display:block;width:108px;height:108px;object-fit:contain;background:white;border:1px solid var(--line);border-radius:8px}
+.feedback-qr-row strong{display:block;font-size:14px}
+.feedback-qr-row p{margin:3px 0;color:#536b72;font-size:12px}
+.feedback-qr-row a{font-size:12px;word-break:break-all}
+.feedback-table-wrap{flex:1;min-height:0;overflow:auto;border:1px solid var(--line);border-radius:12px;background:white}
+.feedback-table{border-collapse:separate;border-spacing:0;width:100%;min-width:1860px;font-size:13px}
+.feedback-table th,.feedback-table td{padding:9px 11px;text-align:left;vertical-align:top;border-bottom:1px solid #e4edef;border-right:1px solid #edf3f4;white-space:nowrap}
+.feedback-table th{position:sticky;top:0;z-index:2;background:#f5f9fa;color:#435b62;font-weight:700;border-bottom-color:#cedde0}
+.feedback-table th:last-child,.feedback-table td:last-child{border-right:0}
+.feedback-table tbody tr:last-child td{border-bottom:0}
+.feedback-table tbody tr:hover td{background:#f8fbfb}
+.feedback-table .feedback-index{width:42px;text-align:center;color:#8a9da2;font-variant-numeric:tabular-nums}
+.feedback-table .feedback-wrap{white-space:normal;min-width:170px;max-width:300px;overflow-wrap:anywhere}
+.feedback-table .feedback-repair-text{margin:0 0 6px;white-space:pre-wrap}
+.feedback-table .feedback-empty{padding:24px;color:#7b8b90;text-align:center}
+.feedback-media-cell{white-space:normal;min-width:150px}
+.feedback-media-grid{display:flex;flex-wrap:wrap;gap:6px}
+.feedback-media-thumb{display:block;width:70px;height:52px;object-fit:cover;border:1px solid var(--line);border-radius:6px;background:#eef3f4}
+.feedback-media-video{display:block;width:112px;height:76px;object-fit:cover;border:1px solid var(--line);border-radius:6px;background:#0b1b1f}
+.feedback-media-empty{color:#8a9da2}
 .media-issue-title{margin:4px 0 0;color:#536b72;font-size:13px;overflow-wrap:anywhere}
 .media-modal-actions{margin-top:14px}
 .media-hint{margin:8px 0 0;color:#536b72;font-size:12px}
@@ -249,6 +278,7 @@ button.stat[aria-pressed="true"]{background:#e8f4f0;color:inherit;box-shadow:0 0
   <button id="showAllColumns" type="button">全部显示</button>
 </div>
 <div id="issues"></div>
+<button id="openTestFeedback" class="drawer-trigger test-feedback-trigger" type="button" aria-haspopup="dialog">测试反馈</button>
 <button id="openRobotInfo" class="drawer-trigger robot-info-trigger" type="button" aria-haspopup="dialog">机器狗信息</button>
 <button id="openNewIssue" class="drawer-trigger" type="button" aria-controls="newIssueDrawer" aria-expanded="false">＋ 新增问题</button>
 <div id="drawerBackdrop" class="drawer-backdrop" hidden></div>
@@ -356,6 +386,51 @@ button.stat[aria-pressed="true"]{background:#e8f4f0;color:inherit;box-shadow:0 0
           </tr>
         </thead>
         <tbody id="robotInfoBody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<div id="testFeedbackModal" class="modal" hidden>
+  <div class="modal-card feedback-card" role="dialog" aria-modal="true" aria-labelledby="feedbackHeading">
+    <div class="modal-head">
+      <div>
+        <h2 id="feedbackHeading">测试反馈</h2>
+        <p class="feedback-sub">登录后的用户扫码填写，提交人、提交时间自动记录</p>
+        <p id="feedbackMessage" class="feedback-status" role="status"></p>
+      </div>
+      <div class="feedback-actions">
+        <button id="refreshFeedback" type="button">刷新</button>
+        <button id="closeTestFeedback" class="icon-btn" type="button" aria-label="关闭">×</button>
+      </div>
+    </div>
+    <div class="feedback-qr-row">
+      <img id="feedbackQrImage" src="test-feedback-qr.png" alt="测试反馈填写二维码">
+      <div>
+        <strong>扫码填写测试反馈</strong>
+        <p>需要先登录网站账号；提交人和提交时间自动记录</p>
+        <a id="feedbackFormLink" href="test-feedback.html" target="_blank" rel="noopener">打开填写页面</a>
+      </div>
+    </div>
+    <div class="feedback-table-wrap">
+      <table class="feedback-table">
+        <thead>
+          <tr>
+            <th scope="col" class="feedback-index">#</th>
+            <th scope="col">机器狗编号</th>
+            <th scope="col">提交时间</th>
+            <th scope="col">提交人</th>
+            <th scope="col">测试日期</th>
+            <th scope="col">测试距离</th>
+            <th scope="col">测试路径截图</th>
+            <th scope="col">是否需要维修</th>
+            <th scope="col">需要维修的具体内容及截图</th>
+            <th scope="col">测试人员</th>
+            <th scope="col">防水测试内容</th>
+            <th scope="col">防水测试视频</th>
+          </tr>
+        </thead>
+        <tbody id="feedbackBody"></tbody>
       </table>
     </div>
   </div>
@@ -524,6 +599,10 @@ const ROBOT_TAG_BACKGROUNDS = {
   cyan: '#d7f4f5', purple: '#e7e4fb', gray: '#edf1f3'
 };
 const ROBOT_CELL_BACKGROUND = '#ffffff';
+const TEST_FEEDBACK_TABLE = 'test_feedback';
+const TEST_FEEDBACK_BUCKET = 'test-feedback-media';
+const TEST_FEEDBACK_LIMIT = 200;
+let feedbackLoading = false;
 let robotInfoData = robotInfoRows.map(normalizeRobotInfoRow);
 let robotInfoDraft = [];
 let robotInfoEditing = false;
@@ -1029,6 +1108,176 @@ async function persistRobotInfoData(rows) {
   }
 }
 
+function formatFeedbackDateTime(value) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return String(value || '');
+  return new Intl.DateTimeFormat('sv-SE', {
+    timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false
+  }).format(date);
+}
+
+function feedbackMediaList(value) {
+  return Array.isArray(value)
+    ? value.filter(item => item && typeof item.path === 'string' && item.path)
+    : [];
+}
+
+function feedbackMediaNode(item, signedByPath) {
+  const name = item.name || '文件';
+  const url = signedByPath.get(item.path);
+  if (!url) return node('span', name + '（无法读取）', 'feedback-media-empty');
+  const type = String(item.type || '');
+  const isVideo = type.startsWith('video/') || (!type && /\.(mp4|mov|webm|m4v|avi)$/i.test(name));
+  if (isVideo) {
+    const video = document.createElement('video');
+    video.src = url;
+    video.controls = true;
+    video.preload = 'metadata';
+    video.playsInline = true;
+    video.className = 'feedback-media-video';
+    return video;
+  }
+  const link = document.createElement('a');
+  link.href = url;
+  link.target = '_blank';
+  link.rel = 'noopener';
+  const image = document.createElement('img');
+  image.src = url;
+  image.alt = name;
+  image.loading = 'lazy';
+  image.className = 'feedback-media-thumb';
+  link.append(image);
+  return link;
+}
+
+function feedbackMediaCell(value, signedByPath) {
+  const cell = document.createElement('td');
+  cell.className = 'feedback-media-cell';
+  const media = feedbackMediaList(value);
+  if (!media.length) {
+    cell.append(node('span', '—', 'feedback-media-empty'));
+    return cell;
+  }
+  const grid = node('div', '', 'feedback-media-grid');
+  for (const item of media) grid.append(feedbackMediaNode(item, signedByPath));
+  cell.append(grid);
+  return cell;
+}
+
+function renderTestFeedback(rows, signedByPath) {
+  const body = byId('feedbackBody');
+  if (!rows.length) {
+    const tr = document.createElement('tr');
+    const td = node('td', '暂无测试反馈记录。', 'feedback-empty');
+    td.colSpan = 12;
+    tr.append(td);
+    body.replaceChildren(tr);
+    return;
+  }
+  body.replaceChildren(...rows.map((row, index) => {
+    const tr = document.createElement('tr');
+    tr.append(node('td', String(index + 1), 'feedback-index'));
+    tr.append(node('td', row.device || ''));
+    tr.append(node('td', formatFeedbackDateTime(row.created_at)));
+    tr.append(node('td', row.submitter || '未知'));
+    tr.append(node('td', row.test_date || ''));
+    tr.append(node('td', row.distance === null || row.distance === undefined ? '' : String(row.distance) + ' 公里'));
+    tr.append(feedbackMediaCell(row.path_media, signedByPath));
+    tr.append(node('td', row.need_repair || ''));
+    const repairCell = document.createElement('td');
+    repairCell.className = 'feedback-wrap';
+    if (row.repair_details) repairCell.append(node('p', row.repair_details, 'feedback-repair-text'));
+    const repairMedia = feedbackMediaList(row.repair_media);
+    if (repairMedia.length) {
+      const grid = node('div', '', 'feedback-media-grid');
+      for (const item of repairMedia) grid.append(feedbackMediaNode(item, signedByPath));
+      repairCell.append(grid);
+    }
+    if (!repairCell.childNodes.length) repairCell.append(node('span', '—', 'feedback-media-empty'));
+    tr.append(repairCell);
+    tr.append(node('td', row.testers || '', 'feedback-wrap'));
+    tr.append(node('td', row.waterproof_content || '', 'feedback-wrap'));
+    tr.append(feedbackMediaCell(row.waterproof_media, signedByPath));
+    return tr;
+  }));
+}
+
+function renderFeedbackError(message) {
+  const tr = document.createElement('tr');
+  const td = node('td', message, 'feedback-empty');
+  td.colSpan = 12;
+  tr.append(td);
+  byId('feedbackBody').replaceChildren(tr);
+}
+
+async function loadTestFeedback() {
+  if (feedbackLoading) return;
+  feedbackLoading = true;
+  byId('feedbackMessage').textContent = '正在读取测试反馈…';
+  try {
+    const { data, error } = await sb
+      .from(TEST_FEEDBACK_TABLE)
+      .select('*')
+      .order('created_at', { ascending: false })
+      .limit(TEST_FEEDBACK_LIMIT);
+    if (error) throw error;
+    const rows = data || [];
+    const paths = [...new Set(rows.flatMap(row =>
+      [row.path_media, row.repair_media, row.waterproof_media]
+        .flatMap(feedbackMediaList)
+        .map(item => item.path)
+    ))];
+    const signedByPath = new Map();
+    let mediaNotice = '';
+    if (paths.length) {
+      const { data: signed, error: signError } = await sb.storage
+        .from(TEST_FEEDBACK_BUCKET)
+        .createSignedUrls(paths, 3600);
+      if (signError) {
+        console.error(signError);
+        mediaNotice = '部分图片或视频链接读取失败。';
+      } else {
+        for (const item of signed || []) {
+          if (item && item.signedUrl) signedByPath.set(item.path, item.signedUrl);
+        }
+      }
+    }
+    if (byId('testFeedbackModal').hidden) return;
+    renderTestFeedback(rows, signedByPath);
+    byId('feedbackMessage').textContent = rows.length
+      ? '共 ' + rows.length + ' 条测试反馈' + (mediaNotice ? '；' + mediaNotice : '')
+      : '暂无测试反馈记录。';
+  } catch (error) {
+    console.error(error);
+    if (byId('testFeedbackModal').hidden) return;
+    renderFeedbackError('读取测试反馈失败，请检查登录状态或网络。');
+    byId('feedbackMessage').textContent = '读取测试反馈失败，请检查登录状态或网络。';
+  } finally {
+    feedbackLoading = false;
+  }
+}
+
+function openTestFeedback() {
+  closeEdit();
+  closeMediaModal();
+  closeNewIssueDrawer();
+  closeFilterDrawer();
+  closeRobotInfo(true);
+  byId('testFeedbackModal').hidden = false;
+  document.body.classList.add('modal-open');
+  loadTestFeedback();
+}
+
+function closeTestFeedback() {
+  const modal = byId('testFeedbackModal');
+  if (!modal) return;
+  modal.hidden = true;
+  byId('feedbackBody').replaceChildren();
+  byId('feedbackMessage').textContent = '';
+  document.body.classList.remove('modal-open');
+}
+
 async function openRobotInfo() {
   closeEdit();
   closeMediaModal();
@@ -1217,6 +1466,7 @@ function showAuth(message = '') {
   activityLogCache.clear();
   byId('editModal').hidden = true;
   closeRobotInfo(true);
+  closeTestFeedback();
   document.body.classList.remove('modal-open');
 }
 
@@ -1944,6 +2194,12 @@ byId('closeMedia').onclick = closeMediaModal;
 byId('mediaModal').onclick = event => {
   if (event.target === event.currentTarget) closeMediaModal();
 };
+byId('openTestFeedback').onclick = openTestFeedback;
+byId('closeTestFeedback').onclick = closeTestFeedback;
+byId('refreshFeedback').onclick = () => loadTestFeedback();
+byId('testFeedbackModal').onclick = event => {
+  if (event.target === event.currentTarget) closeTestFeedback();
+};
 byId('openRobotInfo').onclick = openRobotInfo;
 byId('closeRobotInfo').onclick = () => closeRobotInfo();
 byId('editRobotInfo').onclick = startRobotInfoEdit;
@@ -1967,7 +2223,8 @@ document.addEventListener('visibilitychange', () => {
 });
 document.addEventListener('keydown', event => {
   if (event.key !== 'Escape') return;
-  if (!byId('robotInfoModal').hidden) closeRobotInfo();
+  if (!byId('testFeedbackModal').hidden) closeTestFeedback();
+  else if (!byId('robotInfoModal').hidden) closeRobotInfo();
   else if (!byId('editModal').hidden) closeEdit();
   else if (!byId('mediaModal').hidden) closeMediaModal();
   else if (byId('newIssueDrawer')?.classList.contains('open')) closeNewIssueDrawer();
