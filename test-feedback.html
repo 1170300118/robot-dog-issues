@@ -518,7 +518,7 @@ byId('feedbackForm').onsubmit = async event => {
       waterproof_media: waterproofMedia
     });
     if (error) throw error;
-    byId('successMessage').textContent = '提交人：' + submitter + '。提交时间已由系统自动记录。';
+    byId('successMessage').textContent = '提交人：' + submitter + '。提交时间已由系统自动记录。' + (needRepair === '是' ? '已自动在机器狗问题汇总中新增一条维修问题。' : '');
     setMessage('');
     showScreen('successScreen');
   } catch (error) {
