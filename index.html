@@ -382,6 +382,7 @@ button.stat[aria-pressed="true"]{background:#e8f4f0;color:inherit;box-shadow:0 0
         <p id="feedbackMessage" class="feedback-status" role="status"></p>
       </div>
       <div class="feedback-actions">
+        <button id="openRobotInfoFromTest" type="button" aria-haspopup="dialog">机器狗信息</button>
         <button id="refreshFeedback" type="button">刷新</button>
       </div>
     </div>
@@ -3285,6 +3286,7 @@ byId('navProblemTable').onclick = () => {
   window.scrollTo({ top: 0, behavior: 'smooth' });
 };
 byId('openTestFeedback').onclick = openTestFeedback;
+byId('openRobotInfoFromTest').onclick = openRobotInfo;
 byId('refreshFeedback').onclick = () => {
   if (feedbackActiveTab === 'walk') {
     if (walkCalibration) endWalkCalibration(false);
@@ -3317,12 +3319,12 @@ document.addEventListener('visibilitychange', () => {
 });
 document.addEventListener('keydown', event => {
   if (event.key !== 'Escape') return;
-  if (byId('app').classList.contains('test-page')) closeTestFeedback();
-  else if (!byId('robotInfoModal').hidden) closeRobotInfo();
+  if (!byId('robotInfoModal').hidden) closeRobotInfo();
   else if (!byId('editModal').hidden) closeEdit();
   else if (!byId('mediaModal').hidden) closeMediaModal();
   else if (byId('newIssueDrawer')?.classList.contains('open')) closeNewIssueDrawer();
   else if (byId('filterDrawer')?.classList.contains('open')) closeFilterDrawer();
+  else if (byId('app').classList.contains('test-page')) closeTestFeedback();
 });
 byId('openNewIssue').onclick = openNewIssueDrawer;
 byId('closeNewIssue').onclick = closeNewIssueDrawer;
