@@ -131,7 +131,8 @@ body.drawer-open .drawer-trigger,body.modal-open .drawer-trigger{opacity:0;point
 .walk-paths-body{display:grid;grid-template-columns:minmax(0,1fr) minmax(260px,330px);gap:16px;flex:1;min-height:0}
 .walk-canvas-panel{display:flex;flex-direction:column;min-width:0;min-height:0}
 .walk-canvas-wrap{flex:1;min-height:260px;border:1px solid var(--line);border-radius:12px;background:white;overflow:hidden;position:relative;display:flex;align-items:center;justify-content:center}
-.walk-canvas{position:relative;width:min(100%,480px);max-height:100%;aspect-ratio:3/4;background:white;isolation:isolate;overflow:hidden;box-shadow:0 4px 18px rgba(9,40,45,.06)}
+.walk-canvas{position:relative;width:min(100%,720px);max-height:100%;aspect-ratio:4/3;background:#fff url('futian-map.jpg') center/cover no-repeat;isolation:isolate;overflow:hidden;box-shadow:0 4px 18px rgba(9,40,45,.06)}
+.walk-map-credit{position:absolute;right:10px;bottom:8px;padding:2px 7px;border-radius:5px;background:rgba(255,255,255,.86);color:#5b7075;font-size:10px;line-height:1.4;pointer-events:none;z-index:2}
 .walk-layer{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;mix-blend-mode:multiply;pointer-events:none;user-select:none;background:transparent}
 .walk-route-layer{mix-blend-mode:normal}
 .walk-empty{position:absolute;inset:0;display:grid;place-items:center;color:#7b8b90;font-size:14px;background:#fbfdfd;text-align:center;padding:20px}
@@ -482,7 +483,7 @@ button.stat[aria-pressed="true"]{background:#e8f4f0;color:inherit;box-shadow:0 0
     <div class="modal-head">
       <div>
         <h2 id="walkPathsHeading">机器狗行走路径</h2>
-        <p class="walk-paths-sub">按机器狗编号筛选，从路径截图中提取路线，并按测试距离校准地图比例尺后统一绘制</p>
+        <p class="walk-paths-sub">按机器狗编号筛选，自动提取路线，并配准到深圳福田保税区/福民附近参考地图</p>
         <p id="walkPathsMessage" class="walk-paths-status" role="status"></p>
       </div>
       <div class="walk-paths-actions">
@@ -500,8 +501,9 @@ button.stat[aria-pressed="true"]{background:#e8f4f0;color:inherit;box-shadow:0 0
         <div class="walk-canvas-wrap">
           <div id="walkLayers" class="walk-canvas"></div>
           <div id="walkCanvasEmpty" class="walk-empty" hidden>暂无路径截图</div>
+          <div class="walk-map-credit">底图 © 高德地图 · 福田保税区/福民附近</div>
         </div>
-        <p class="walk-hint">地图比例尺按每条记录的测试距离与提取路线长度估算；路线按轮廓居中并统一比例尺叠合，颜色用于区分不同测试。</p>
+        <p class="walk-hint">底图：深圳福田保税区/福民附近（高德地图）；路线按地图位置配准叠合，颜色用于区分不同测试。</p>
       </section>
       <aside class="walk-side">
         <div class="walk-side-head">路径图层 <span id="walkLayerCount"></span></div>
@@ -683,8 +685,24 @@ let walkSignedByPath = new Map();
 let walkLoading = false;
 let walkRenderToken = 0;
 const WALK_ROUTE_CACHE = new Map();
-const WALK_ROUTE_CANVAS_W = 720;
-const WALK_ROUTE_CANVAS_H = 960;
+const WALK_ROUTE_CANVAS_W = 960;
+const WALK_ROUTE_CANVAS_H = 720;
+const WALK_MAP_REF_ORIGIN_X = 960;
+const WALK_MAP_REF_ORIGIN_Y = 1120;
+const WALK_MAP_REF_WIDTH = 2080;
+const WALK_MAP_REF_HEIGHT = 1560;
+const WALK_MAP_KM_PER_REF_PX = 0.0022068;
+const WALK_ROUTE_TRANSFORMS = {
+  'd57a4b9b39fe088256b8b529b8f2ae4f.jpg': { k: 1.2148619721892147, tx: 1451.3331253648378, ty: 745.1970558714065 },
+  'img_v3_0217k_f901da71-9250-4765-adbb-fba1ef2a03eg.jpg': { k: 1.5070350087714053, tx: 1005.7028173415049, ty: 242.766449873728 },
+  'Screenshot_20261118_190645.jpg': { k: 0.6954684349372059, tx: 1647.0427861546161, ty: 1122.8504996402166 },
+  '04c31fdcf10e24303e20e62e8114f4c6.jpg': { k: 1.0302751331443505, tx: 2025.9366086119953, ty: 992.5477362873507 },
+  'Screenshot_20261202_193301.jpg': { k: 0.7224277767610847, tx: 1449.3529406096693, ty: 1143.2180901829597 },
+  'Screenshot_20261116_181900.jpg': { k: 0.5397144029821734, tx: 1417.787969682027, ty: 946.7523658806016 },
+  'Screenshot_20261112_165534.jpg': { k: 0.4754526804170009, tx: 1900.6216659814227, ty: 1498.0325406949412 },
+  'img_v3_0217v_e38c39ac-1122-464b-852a-3c17a089e9bg.jpg': { k: 0.5329154817766378, tx: 2113.1654591619194, ty: 1502.7282652065605 },
+  'Screenshot_20261217_183809.jpg': { k: 0.9309103342120587, tx: 1480.6085672231454, ty: 816.5484852169872 }
+};
 const WALK_ROUTE_COLORS = ['#176b94', '#c84b5a', '#248a67', '#7a4bb3', '#d17a22', '#386b82', '#b04882', '#687a2f'];
 let robotInfoData = robotInfoRows.map(normalizeRobotInfoRow);
 let robotInfoDraft = [];
@@ -1663,6 +1681,64 @@ function walkBuildScaledRouteLayer(result, color, scaleFactor) {
   return layer;
 }
 
+function walkBuildMapRouteLayer(result, color, transform) {
+  const { mask, width, height, bbox } = result;
+  const bw = bbox.width;
+  const bh = bbox.height;
+  const source = document.createElement('canvas');
+  source.width = bw;
+  source.height = bh;
+  const sourceContext = source.getContext('2d');
+  const imageData = sourceContext.createImageData(bw, bh);
+  const [red, green, blue] = walkHexToRgb(color);
+  const data = imageData.data;
+  for (let y = 0; y < bh; y++) {
+    const sourceRow = (bbox.y + y) * width + bbox.x;
+    for (let x = 0; x < bw; x++) {
+      if (!mask[sourceRow + x]) continue;
+      const i = (y * bw + x) * 4;
+      data[i] = red;
+      data[i + 1] = green;
+      data[i + 2] = blue;
+      data[i + 3] = 255;
+    }
+  }
+  sourceContext.putImageData(imageData, 0, 0);
+  const layer = document.createElement('canvas');
+  layer.width = WALK_ROUTE_CANVAS_W;
+  layer.height = WALK_ROUTE_CANVAS_H;
+  layer.className = 'walk-layer walk-route-layer';
+  const context = layer.getContext('2d');
+  const mapScale = WALK_ROUTE_CANVAS_W / WALK_MAP_REF_WIDTH;
+  context.imageSmoothingEnabled = true;
+  context.imageSmoothingQuality = 'high';
+  context.setTransform(
+    mapScale * transform.k, 0, 0, mapScale * transform.k,
+    mapScale * (transform.k * bbox.x + transform.tx - WALK_MAP_REF_ORIGIN_X),
+    mapScale * (transform.k * bbox.y + transform.ty - WALK_MAP_REF_ORIGIN_Y)
+  );
+  context.drawImage(source, 0, 0);
+  return layer;
+}
+
+function walkRouteMapTransformFor(layer, result) {
+  const name = layer.media && layer.media.name;
+  const known = name && WALK_ROUTE_TRANSFORMS[name];
+  if (known) return { k: known.k, tx: known.tx, ty: known.ty, estimated: false };
+  const distance = Number(layer.row.distance);
+  let k;
+  if (Number.isFinite(distance) && distance > 0 && result.lengthPx > 0) {
+    k = (distance / result.lengthPx) / WALK_MAP_KM_PER_REF_PX;
+  } else {
+    k = Math.min(1.2, 0.8 * Math.min(WALK_MAP_REF_WIDTH / result.bbox.width, WALK_MAP_REF_HEIGHT / result.bbox.height));
+  }
+  const refCenterX = WALK_MAP_REF_ORIGIN_X + WALK_MAP_REF_WIDTH / 2;
+  const refCenterY = WALK_MAP_REF_ORIGIN_Y + WALK_MAP_REF_HEIGHT / 2;
+  const routeCenterX = result.bbox.x + result.bbox.width / 2;
+  const routeCenterY = result.bbox.y + result.bbox.height / 2;
+  return { k, tx: refCenterX - k * routeCenterX, ty: refCenterY - k * routeCenterY, estimated: true };
+}
+
 function updateWalkOpacity() {
   const value = Number(byId('walkOpacity').value) || 65;
   byId('walkOpacityValue').textContent = value + '%';
@@ -1734,14 +1810,14 @@ async function renderWalkPaths() {
   const imageLayers = layers.filter(layer => !layer.isVideo);
   const videoCount = layers.length - imageLayers.length;
   emptyEl.hidden = false;
-  emptyEl.textContent = imageLayers.length ? '正在从截图提取路线线形…' : '该编号只有路径视频，可查看右侧视频';
+  emptyEl.textContent = imageLayers.length ? '正在从截图提取路线并配准参考地图…' : '该编号只有路径视频，可查看右侧视频';
   byId('walkLayerCount').textContent = '';
   const maskByKey = new Map();
   let failedCount = 0;
   for (let i = 0; i < imageLayers.length; i++) {
     if (token !== walkRenderToken) return;
     const layer = imageLayers[i];
-    byId('walkPathsMessage').textContent = '正在从路径截图提取路线线形 ' + (i + 1) + '/' + imageLayers.length + '…';
+    byId('walkPathsMessage').textContent = '正在从路径截图提取路线并配准 ' + (i + 1) + '/' + imageLayers.length + '…';
     await new Promise(resolve => setTimeout(resolve, 0));
     if (token !== walkRenderToken) return;
     try {
@@ -1754,55 +1830,23 @@ async function renderWalkPaths() {
     }
   }
   if (token !== walkRenderToken) return;
-  const routeScales = new Map();
-  const validScales = [];
+  const transformByKey = new Map();
+  let estimatedCount = 0;
   for (const layer of imageLayers) {
     const result = maskByKey.get(layer.key);
     if (!result) continue;
-    const distance = Number(layer.row.distance);
-    if (Number.isFinite(distance) && distance > 0 && result.lengthPx > 0) {
-      const scale = distance / result.lengthPx;
-      routeScales.set(layer.key, scale);
-      validScales.push(scale);
-    }
+    const transform = walkRouteMapTransformFor(layer, result);
+    transformByKey.set(layer.key, transform);
+    if (transform.estimated) estimatedCount++;
   }
-  let scaledMode = validScales.length > 0;
-  let targetScale = 0;
-  if (scaledMode) {
-    const sorted = validScales.slice().sort((a, b) => a - b);
-    const medianScale = sorted[Math.floor(sorted.length / 2)];
-    for (const layer of imageLayers) {
-      if (!maskByKey.has(layer.key) || routeScales.has(layer.key)) continue;
-      routeScales.set(layer.key, medianScale);
-    }
-    const availWidth = WALK_ROUTE_CANVAS_W - 48;
-    const availHeight = WALK_ROUTE_CANVAS_H - 48;
-    for (const layer of imageLayers) {
-      const result = maskByKey.get(layer.key);
-      const scale = routeScales.get(layer.key);
-      if (!result || !scale) continue;
-      targetScale = Math.max(
-        targetScale,
-        scale * result.bbox.width / availWidth,
-        scale * result.bbox.height / availHeight
-      );
-    }
-    if (!targetScale) scaledMode = false;
-  }
-  if (token !== walkRenderToken) return;
   let overlayImageIndex = 0;
   for (const layer of layers) {
     if (layer.isVideo) continue;
     const result = maskByKey.get(layer.key);
     if (result) {
       const color = walkRouteColor(overlayImageIndex);
-      let canvas;
-      if (scaledMode) {
-        const scale = routeScales.get(layer.key) || targetScale;
-        canvas = walkBuildScaledRouteLayer(result, color, scale / targetScale);
-      } else {
-        canvas = walkBuildRouteLayer(result.mask, result.width, result.height, color);
-      }
+      const transform = transformByKey.get(layer.key) || walkRouteMapTransformFor(layer, result);
+      const canvas = walkBuildMapRouteLayer(result, color, transform);
       canvas.dataset.layerKey = layer.key;
       canvas.style.opacity = String(opacity);
       canvas.style.zIndex = String(imageLayers.length - overlayImageIndex + 1);
@@ -1815,6 +1859,7 @@ async function renderWalkPaths() {
     const url = walkSignedByPath.get(layer.media.path);
     const hasRoute = !layer.isVideo && maskByKey.has(layer.key);
     const color = layer.isVideo ? '' : walkRouteColor(listImageIndex);
+    const transform = layer.isVideo ? null : transformByKey.get(layer.key);
     const item = document.createElement('div');
     item.className = 'walk-layer-item';
     if (color) item.style.borderLeft = '4px solid ' + color;
@@ -1824,8 +1869,8 @@ async function renderWalkPaths() {
     if (layer.isVideo) {
       checkbox.checked = false;
       checkbox.disabled = true;
-      checkbox.title = '路径视频不参与图片叠合';
-      checkbox.setAttribute('aria-label', '路径视频不参与图片叠合');
+      checkbox.title = '路径视频不参与地图叠合';
+      checkbox.setAttribute('aria-label', '路径视频不参与地图叠合');
     } else if (!hasRoute) {
       checkbox.checked = false;
       checkbox.disabled = true;
@@ -1880,6 +1925,7 @@ async function renderWalkPaths() {
       distance.textContent = '测试距离：' + layer.row.distance + ' 公里';
       meta.append(distance);
     }
+    if (transform && transform.estimated) meta.append(node('span', '未找到参考地图配准，位置按比例尺估算', 'walk-layer-empty'));
     if (url) {
       const link = document.createElement('a');
       link.href = url;
@@ -1911,8 +1957,8 @@ async function renderWalkPaths() {
   let message = device + '：' + records + ' 条测试记录';
   if (imageLayers.length) {
     message += '，已从 ' + imageLayers.length + ' 张路径截图提取 ' + routeCount + ' 条路线';
-    if (scaledMode) message += '，按测试距离统一地图比例尺';
-    else message += '，缺少测试距离，按截图比例显示';
+    if (routeCount) message += '，并配准到福田保税区/福民参考地图';
+    if (estimatedCount) message += '（' + estimatedCount + ' 条未找到配准，位置按比例尺估算）';
   }
   if (failedCount) message += '（' + failedCount + ' 张未识别）';
   if (videoCount) message += '，' + videoCount + ' 个路径视频';
