@@ -66,6 +66,8 @@ body.drawer-open .drawer-trigger,body.modal-open .drawer-trigger{opacity:0;point
 .modal textarea{width:100%;min-height:92px;resize:vertical}
 .modal .field-grid{margin:0}
 .robot-info-card{width:min(1900px,calc(100vw - 36px));max-height:92vh;padding:20px;display:flex;flex-direction:column;overflow:hidden}
+#robotInfoModal{place-items:stretch end;padding:0}
+#robotInfoModal .robot-info-card{width:min(1200px,96vw);height:100vh;max-height:100vh;border-radius:18px 0 0 18px;margin:0;box-shadow:-24px 0 80px rgba(8,24,30,.28)}
 .robot-info-card .modal-head{align-items:flex-start;flex:0 0 auto;margin-bottom:12px}
 .robot-info-sub{margin:4px 0 0;color:#536b72;font-size:13px}
 .robot-info-status{min-height:1.2em;margin:6px 0 0;color:#536b72;font-size:12px}
@@ -118,7 +120,7 @@ body.drawer-open .drawer-trigger,body.modal-open .drawer-trigger{opacity:0;point
 .test-table-page .feedback-tab-panel{flex:1 0 auto}
 .test-table-page .feedback-table-wrap{flex:none;max-height:68vh}
 .test-table-page .feedback-walk-panel{min-height:680px}
-main.test-page > :not(#testTableView):not(#openNewIssue):not(#newIssueDrawer):not(#drawerBackdrop):not(#notice){display:none !important}
+main.test-page > :not(#testTableView):not(#openRobotInfo){display:none !important}
 
 .feedback-tab-panel[hidden]{display:none}
 .feedback-walk-panel .walk-embed-head{align-items:flex-start;flex:0 0 auto;margin-bottom:10px}
@@ -387,7 +389,6 @@ button.stat[aria-pressed="true"]{background:#e8f4f0;color:inherit;box-shadow:0 0
         <p id="feedbackMessage" class="feedback-status" role="status"></p>
       </div>
       <div class="feedback-actions">
-        <button id="openRobotInfoFromTest" type="button" aria-haspopup="dialog">机器狗信息</button>
         <button id="refreshFeedback" type="button">刷新</button>
       </div>
     </div>
@@ -3293,7 +3294,6 @@ byId('navProblemTable').onclick = () => {
   window.scrollTo({ top: 0, behavior: 'smooth' });
 };
 byId('openTestFeedback').onclick = openTestFeedback;
-byId('openRobotInfoFromTest').onclick = openRobotInfo;
 byId('refreshFeedback').onclick = () => {
   if (feedbackActiveTab === 'walk') {
     if (walkCalibration) endWalkCalibration(false);
