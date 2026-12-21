@@ -133,6 +133,7 @@ body.drawer-open .drawer-trigger,body.modal-open .drawer-trigger{opacity:0;point
 .walk-canvas-wrap{flex:1;min-height:260px;border:1px solid var(--line);border-radius:12px;background:white;overflow:hidden;position:relative;display:flex;align-items:center;justify-content:center}
 .walk-canvas{position:relative;width:min(100%,480px);max-height:100%;aspect-ratio:3/4;background:white;isolation:isolate;overflow:hidden;box-shadow:0 4px 18px rgba(9,40,45,.06)}
 .walk-layer{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;mix-blend-mode:multiply;pointer-events:none;user-select:none;background:transparent}
+.walk-route-layer{mix-blend-mode:normal}
 .walk-empty{position:absolute;inset:0;display:grid;place-items:center;color:#7b8b90;font-size:14px;background:#fbfdfd;text-align:center;padding:20px}
 .walk-empty[hidden]{display:none}
 .walk-hint{margin:8px 0 0;color:#7b8b90;font-size:12px}
@@ -481,7 +482,7 @@ button.stat[aria-pressed="true"]{background:#e8f4f0;color:inherit;box-shadow:0 0
     <div class="modal-head">
       <div>
         <h2 id="walkPathsHeading">机器狗行走路径</h2>
-        <p class="walk-paths-sub">按机器狗编号筛选，将测试反馈中的测试路径截图拟合到同一视图</p>
+        <p class="walk-paths-sub">按机器狗编号筛选，从测试路径截图中自动提取路线线形并重新绘制</p>
         <p id="walkPathsMessage" class="walk-paths-status" role="status"></p>
       </div>
       <div class="walk-paths-actions">
@@ -500,10 +501,10 @@ button.stat[aria-pressed="true"]{background:#e8f4f0;color:inherit;box-shadow:0 0
           <div id="walkLayers" class="walk-canvas"></div>
           <div id="walkCanvasEmpty" class="walk-empty" hidden>暂无路径截图</div>
         </div>
-        <p class="walk-hint">将同一编号的路径截图缩放叠合到同一画布，可在右侧勾选图层。地图比例尺一致时叠合效果最佳。</p>
+        <p class="walk-hint">已从每张截图自动提取路线线形并重新绘制；颜色用于区分不同测试，可在右侧勾选图层。</p>
       </section>
       <aside class="walk-side">
-        <div class="walk-side-head">路径截图 <span id="walkLayerCount"></span></div>
+        <div class="walk-side-head">路径图层 <span id="walkLayerCount"></span></div>
         <div id="walkLayerList" class="walk-layer-list"></div>
       </aside>
     </div>
@@ -680,6 +681,11 @@ let feedbackLoading = false;
 let walkFeedbackRows = [];
 let walkSignedByPath = new Map();
 let walkLoading = false;
+let walkRenderToken = 0;
+const WALK_ROUTE_CACHE = new Map();
+const WALK_ROUTE_CANVAS_W = 720;
+const WALK_ROUTE_CANVAS_H = 960;
+const WALK_ROUTE_COLORS = ['#176b94', '#c84b5a', '#248a67', '#7a4bb3', '#d17a22', '#386b82', '#b04882', '#687a2f'];
 let robotInfoData = robotInfoRows.map(normalizeRobotInfoRow);
 let robotInfoDraft = [];
 let robotInfoEditing = false;
@@ -1392,10 +1398,210 @@ function walkLayersForDevice(device) {
   return layers;
 }
 
+function walkRouteColor(index) {
+  return WALK_ROUTE_COLORS[index % WALK_ROUTE_COLORS.length];
+}
+
+function walkHexToRgb(hex) {
+  const value = String(hex || '').replace('#', '');
+  if (value.length !== 6) return [23, 107, 148];
+  return [parseInt(value.slice(0, 2), 16), parseInt(value.slice(2, 4), 16), parseInt(value.slice(4, 6), 16)];
+}
+
+function walkFilterRouteMask(mask, width, height, minArea, maxFill, compactArea, compactFill) {
+  const count = width * height;
+  const output = new Uint8Array(count);
+  const stack = new Int32Array(count);
+  for (let start = 0; start < count; start++) {
+    if (!mask[start]) continue;
+    let top = 0;
+    let area = 0;
+    let minX = width;
+    let maxX = -1;
+    let minY = height;
+    let maxY = -1;
+    const pixels = [];
+    mask[start] = 0;
+    stack[top++] = start;
+    while (top > 0) {
+      const index = stack[--top];
+      pixels.push(index);
+      area++;
+      const x = index % width;
+      const y = (index / width) | 0;
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+      for (let dy = -1; dy <= 1; dy++) {
+        const yy = y + dy;
+        if (yy < 0 || yy >= height) continue;
+        for (let dx = -1; dx <= 1; dx++) {
+          if (dx === 0 && dy === 0) continue;
+          const xx = x + dx;
+          if (xx < 0 || xx >= width) continue;
+          const neighbor = yy * width + xx;
+          if (mask[neighbor]) {
+            mask[neighbor] = 0;
+            stack[top++] = neighbor;
+          }
+        }
+      }
+    }
+    const bboxArea = (maxX - minX + 1) * (maxY - minY + 1);
+    const fill = area / bboxArea;
+    const keep = area >= minArea && fill <= maxFill
+      && !(compactArea > 0 && area < compactArea && fill > compactFill);
+    if (!keep) continue;
+    for (let i = 0; i < pixels.length; i++) output[pixels[i]] = 1;
+  }
+  return output;
+}
+
+function walkDilateBinary(src, width, height, radius) {
+  const count = width * height;
+  const horizontal = new Uint8Array(count);
+  const result = new Uint8Array(count);
+  for (let y = 0; y < height; y++) {
+    const row = y * width;
+    let x = 0;
+    while (x < width) {
+      if (!src[row + x]) { x++; continue; }
+      const start = x;
+      while (x + 1 < width && src[row + x + 1]) x++;
+      const end = x;
+      const from = Math.max(0, start - radius);
+      const to = Math.min(width - 1, end + radius);
+      horizontal.fill(1, row + from, row + to + 1);
+      x++;
+    }
+  }
+  for (let x = 0; x < width; x++) {
+    let y = 0;
+    while (y < height) {
+      if (!horizontal[y * width + x]) { y++; continue; }
+      const start = y;
+      while (y + 1 < height && horizontal[(y + 1) * width + x]) y++;
+      const end = y;
+      const from = Math.max(0, start - radius);
+      const to = Math.min(height - 1, end + radius);
+      for (let yy = from; yy <= to; yy++) result[yy * width + x] = 1;
+      y++;
+    }
+  }
+  return result;
+}
+
+function walkCloseBinary(mask, width, height, radius) {
+  const dilated = walkDilateBinary(mask, width, height, radius);
+  const complement = new Uint8Array(dilated.length);
+  for (let i = 0; i < dilated.length; i++) complement[i] = dilated[i] ? 0 : 1;
+  const complementDilated = walkDilateBinary(complement, width, height, radius);
+  const result = new Uint8Array(dilated.length);
+  for (let i = 0; i < dilated.length; i++) result[i] = complementDilated[i] ? 0 : 1;
+  return result;
+}
+
+function walkExtractRouteMaskFromImageData(data, width, height) {
+  const count = width * height;
+  const mask = new Uint8Array(count);
+  for (let p = 0, i = 0; p < count; p++, i += 4) {
+    const red = data[i];
+    const green = data[i + 1];
+    const blue = data[i + 2];
+    const max = Math.max(red, green, blue);
+    const min = Math.min(red, green, blue);
+    if (max < 70) continue;
+    const delta = max - min;
+    if (!delta) continue;
+    if ((delta * 255 / max) < 100) continue;
+    let hue;
+    if (max === red) hue = 60 * (((green - blue) / delta) % 6);
+    else if (max === green) hue = 60 * (((blue - red) / delta) + 2);
+    else hue = 60 * (((red - green) / delta) + 4);
+    if (hue < 0) hue += 360;
+    if (hue < 110 || hue > 270) continue;
+    mask[p] = 1;
+  }
+  const filtered = walkFilterRouteMask(mask, width, height, 100, 0.58, 0, 0);
+  const closed = walkCloseBinary(filtered, width, height, 8);
+  return walkFilterRouteMask(closed, width, height, 200, 1, 3000, 0.35);
+}
+
+async function walkLoadRouteMask(layer) {
+  const url = walkSignedByPath.get(layer.media.path);
+  const key = layer.media.path;
+  if (WALK_ROUTE_CACHE.has(key)) return WALK_ROUTE_CACHE.get(key);
+  if (!url) throw new Error('缺少路径截图链接');
+  const task = (async () => {
+    let bitmap;
+    try {
+      const response = await fetch(url);
+      if (!response.ok) throw new Error('读取路径截图失败：' + response.status);
+      bitmap = await createImageBitmap(await response.blob());
+    } catch (error) {
+      bitmap = await new Promise((resolve, reject) => {
+        const image = new Image();
+        image.crossOrigin = 'anonymous';
+        image.onload = () => resolve(image);
+        image.onerror = () => reject(error);
+        image.src = url;
+      });
+    }
+    const width = bitmap.width || bitmap.naturalWidth;
+    const height = bitmap.height || bitmap.naturalHeight;
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(bitmap, 0, 0, width, height);
+    if (bitmap.close) bitmap.close();
+    const imageData = ctx.getImageData(0, 0, width, height);
+    const mask = walkExtractRouteMaskFromImageData(imageData.data, width, height);
+    return { mask, width, height };
+  })();
+  WALK_ROUTE_CACHE.set(key, task);
+  try {
+    return await task;
+  } catch (error) {
+    WALK_ROUTE_CACHE.delete(key);
+    throw error;
+  }
+}
+
+function walkBuildRouteLayer(mask, width, height, color) {
+  const source = document.createElement('canvas');
+  source.width = width;
+  source.height = height;
+  const sourceContext = source.getContext('2d');
+  const imageData = sourceContext.createImageData(width, height);
+  const [red, green, blue] = walkHexToRgb(color);
+  const data = imageData.data;
+  for (let p = 0, i = 0; p < mask.length; p++, i += 4) {
+    if (!mask[p]) continue;
+    data[i] = red;
+    data[i + 1] = green;
+    data[i + 2] = blue;
+    data[i + 3] = 255;
+  }
+  sourceContext.putImageData(imageData, 0, 0);
+  const layer = document.createElement('canvas');
+  layer.width = WALK_ROUTE_CANVAS_W;
+  layer.height = WALK_ROUTE_CANVAS_H;
+  layer.className = 'walk-layer walk-route-layer';
+  const context = layer.getContext('2d');
+  const scale = Math.min(WALK_ROUTE_CANVAS_W / width, WALK_ROUTE_CANVAS_H / height);
+  const drawWidth = width * scale;
+  const drawHeight = height * scale;
+  context.imageSmoothingEnabled = true;
+  context.drawImage(source, 0, 0, width, height, (WALK_ROUTE_CANVAS_W - drawWidth) / 2, (WALK_ROUTE_CANVAS_H - drawHeight) / 2, drawWidth, drawHeight);
+  return layer;
+}
+
 function updateWalkOpacity() {
   const value = Number(byId('walkOpacity').value) || 65;
   byId('walkOpacityValue').textContent = value + '%';
-  for (const image of byId('walkLayers').querySelectorAll('img')) image.style.opacity = String(value / 100);
+  for (const layer of byId('walkLayers').querySelectorAll('.walk-layer')) layer.style.opacity = String(value / 100);
 }
 
 function populateWalkDogOptions() {
@@ -1443,7 +1649,8 @@ function populateWalkDogOptions() {
   return select.value;
 }
 
-function renderWalkPaths() {
+async function renderWalkPaths() {
+  const token = ++walkRenderToken;
   const device = byId('walkDogFilter').value;
   const layers = walkLayersForDevice(device);
   const layersEl = byId('walkLayers');
@@ -1460,27 +1667,50 @@ function renderWalkPaths() {
     return;
   }
   const imageLayers = layers.filter(layer => !layer.isVideo);
-  emptyEl.hidden = imageLayers.length > 0;
-  if (!imageLayers.length) emptyEl.textContent = '该编号只有路径视频，可查看右侧视频';
-  const maxIndex = imageLayers.length - 1;
-  imageLayers.forEach((layer, index) => {
+  const videoCount = layers.length - imageLayers.length;
+  emptyEl.hidden = false;
+  emptyEl.textContent = imageLayers.length ? '正在从截图提取路线线形…' : '该编号只有路径视频，可查看右侧视频';
+  byId('walkLayerCount').textContent = '';
+  const maskByKey = new Map();
+  let failedCount = 0;
+  for (let i = 0; i < imageLayers.length; i++) {
+    if (token !== walkRenderToken) return;
+    const layer = imageLayers[i];
+    byId('walkPathsMessage').textContent = '正在从路径截图提取路线线形 ' + (i + 1) + '/' + imageLayers.length + '…';
+    await new Promise(resolve => setTimeout(resolve, 0));
+    if (token !== walkRenderToken) return;
+    try {
+      const result = await walkLoadRouteMask(layer);
+      if (result.mask.includes(1)) maskByKey.set(layer.key, result);
+      else failedCount++;
+    } catch (error) {
+      console.error('route extraction failed', error);
+      failedCount++;
+    }
+  }
+  if (token !== walkRenderToken) return;
+  let overlayImageIndex = 0;
+  for (const layer of layers) {
+    if (layer.isVideo) continue;
+    const result = maskByKey.get(layer.key);
+    if (result) {
+      const color = walkRouteColor(overlayImageIndex);
+      const canvas = walkBuildRouteLayer(result.mask, result.width, result.height, color);
+      canvas.dataset.layerKey = layer.key;
+      canvas.style.opacity = String(opacity);
+      canvas.style.zIndex = String(imageLayers.length - overlayImageIndex + 1);
+      layersEl.append(canvas);
+    }
+    overlayImageIndex++;
+  }
+  let listImageIndex = 0;
+  for (const layer of layers) {
     const url = walkSignedByPath.get(layer.media.path);
-    if (!url) return;
-    const image = document.createElement('img');
-    image.className = 'walk-layer';
-    image.src = url;
-    image.alt = (layer.row.device || '机器狗') + ' ' + (layer.row.test_date || '') + ' 路径截图 ' + (layer.index + 1);
-    image.loading = 'eager';
-    image.decoding = 'async';
-    image.dataset.layerKey = layer.key;
-    image.style.opacity = String(opacity);
-    image.style.zIndex = String(maxIndex - index + 1);
-    layersEl.append(image);
-  });
-  layers.forEach((layer, index) => {
-    const url = walkSignedByPath.get(layer.media.path);
+    const hasRoute = !layer.isVideo && maskByKey.has(layer.key);
+    const color = layer.isVideo ? '' : walkRouteColor(listImageIndex);
     const item = document.createElement('div');
     item.className = 'walk-layer-item';
+    if (color) item.style.borderLeft = '4px solid ' + color;
     const checkbox = document.createElement('input');
     checkbox.type = 'checkbox';
     checkbox.className = 'walk-layer-check';
@@ -1489,9 +1719,14 @@ function renderWalkPaths() {
       checkbox.disabled = true;
       checkbox.title = '路径视频不参与图片叠合';
       checkbox.setAttribute('aria-label', '路径视频不参与图片叠合');
+    } else if (!hasRoute) {
+      checkbox.checked = false;
+      checkbox.disabled = true;
+      checkbox.title = '未能从截图提取路线';
+      checkbox.setAttribute('aria-label', '未能从截图提取路线');
     } else {
       checkbox.checked = true;
-      checkbox.setAttribute('aria-label', '显示 ' + (layer.row.test_date || '') + ' 的路径截图');
+      checkbox.setAttribute('aria-label', '显示 ' + (layer.row.test_date || '') + ' 的路线');
       checkbox.onchange = () => {
         const target = layersEl.querySelector('[data-layer-key="' + CSS.escape(layer.key) + '"]');
         if (target) target.style.display = checkbox.checked ? '' : 'none';
@@ -1520,7 +1755,7 @@ function renderWalkPaths() {
     const meta = document.createElement('div');
     meta.className = 'walk-layer-meta';
     const title = document.createElement('strong');
-    title.textContent = (layer.row.test_date || '未填写测试日期') + ' · ' + (layer.isVideo ? '视频' : '截图') + ' ' + (layer.index + 1) + '/' + layer.count;
+    title.textContent = (layer.row.test_date || '未填写测试日期') + ' · ' + (layer.isVideo ? '视频' : '路线') + ' ' + (layer.index + 1) + '/' + layer.count;
     meta.append(title);
     const submitter = document.createElement('span');
     submitter.className = 'walk-layer-meta-row';
@@ -1542,13 +1777,29 @@ function renderWalkPaths() {
     } else {
       meta.append(node('span', '文件暂时无法读取', 'walk-layer-empty'));
     }
+    if (!layer.isVideo && !hasRoute) meta.append(node('span', '未识别到路线', 'walk-layer-empty'));
     item.append(meta);
     listEl.append(item);
-  });
-  const videoCount = layers.length - imageLayers.length;
-  byId('walkLayerCount').textContent = imageLayers.length + ' 张' + (videoCount ? ' + ' + videoCount + ' 个视频' : '');
+    if (!layer.isVideo) listImageIndex++;
+  }
+  if (imageLayers.length) {
+    if (maskByKey.size) {
+      emptyEl.hidden = true;
+    } else {
+      emptyEl.hidden = false;
+      emptyEl.textContent = '未能从路径截图提取路线';
+    }
+  }
+  const routeCount = maskByKey.size;
+  byId('walkLayerCount').textContent = imageLayers.length
+    ? routeCount + ' / ' + imageLayers.length + ' 条路线' + (videoCount ? ' + ' + videoCount + ' 个视频' : '')
+    : videoCount + ' 个视频';
   const records = new Set(layers.map(layer => layer.row.id)).size;
-  byId('walkPathsMessage').textContent = device + '：' + records + ' 条测试记录' + (imageLayers.length ? '，共 ' + imageLayers.length + ' 张路径截图' : '') + (videoCount ? '，' + videoCount + ' 个路径视频' : '') + '。';
+  let message = device + '：' + records + ' 条测试记录';
+  if (imageLayers.length) message += '，已从 ' + imageLayers.length + ' 张路径截图提取 ' + routeCount + ' 条路线';
+  if (failedCount) message += '（' + failedCount + ' 张未识别）';
+  if (videoCount) message += '，' + videoCount + ' 个路径视频';
+  byId('walkPathsMessage').textContent = message + '。';
 }
 
 async function loadWalkPaths() {
@@ -1589,7 +1840,13 @@ async function loadWalkPaths() {
       byId('walkPathsMessage').textContent = '暂无带路径截图的测试反馈。';
       return;
     }
-    renderWalkPaths();
+    renderWalkPaths().catch(error => {
+      console.error(error);
+      if (byId('walkPathsModal').hidden) return;
+      byId('walkCanvasEmpty').hidden = false;
+      byId('walkCanvasEmpty').textContent = '路线提取失败';
+      byId('walkPathsMessage').textContent = '路线提取失败，请刷新重试。';
+    });
   } catch (error) {
     console.error(error);
     if (byId('walkPathsModal').hidden) return;
@@ -1619,6 +1876,7 @@ function closeWalkPaths() {
   const modal = byId('walkPathsModal');
   if (!modal) return;
   modal.hidden = true;
+  walkRenderToken++;
   byId('walkLayers').replaceChildren();
   byId('walkLayerList').replaceChildren();
   byId('walkLayerCount').textContent = '';
@@ -2546,7 +2804,10 @@ byId('mediaModal').onclick = event => {
 };
 byId('openWalkPaths').onclick = openWalkPaths;
 byId('closeWalkPaths').onclick = closeWalkPaths;
-byId('refreshWalkPaths').onclick = () => loadWalkPaths();
+byId('refreshWalkPaths').onclick = () => {
+  WALK_ROUTE_CACHE.clear();
+  loadWalkPaths();
+};
 byId('walkDogFilter').onchange = renderWalkPaths;
 byId('walkOpacity').oninput = updateWalkOpacity;
 byId('walkPathsModal').onclick = event => {
