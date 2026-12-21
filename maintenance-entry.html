@@ -1,0 +1,909 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>维修表 · 机器狗</title>
+<style>
+
+:root{font:15px/1.6 "Inter","Microsoft YaHei",sans-serif;color:#142938;background:#eff4f5;--teal:#12645b;--line:#dce7e8}
+*{box-sizing:border-box}body{margin:0}header{background:#102e34;color:white;padding:18px max(5vw,20px);display:flex;justify-content:space-between;align-items:center;gap:12px}header strong{letter-spacing:.08em}
+.header-nav{display:flex;align-items:center;gap:8px}
+.header-nav-tab{appearance:none;border:1px solid transparent;border-radius:9px;padding:6px 14px;background:transparent;color:#c8dedd;font:inherit;font-weight:700;letter-spacing:.08em;cursor:pointer}
+.header-nav-tab:hover{background:#1b4a50;color:white}
+.header-nav-tab.active{background:#eff4f5;color:#102e34}
+.issue-page-head{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.issue-page-head h1{margin:0}
+.issue-add-btn{appearance:none;border:0;border-radius:12px;padding:11px 18px;background:var(--teal);color:white;font:inherit;font-weight:700;cursor:pointer;box-shadow:0 8px 20px rgba(9,40,45,.18)}
+.issue-add-btn:hover{background:#0d5149}
+main:not(.test-page) > #openNewIssue{display:none}
+header span{color:#b9d1d1;font-size:13px}
+main{width:min(1120px,92%);margin:38px auto 60px}h1{font-size:clamp(34px,6vw,52px);margin:0;line-height:1.15;letter-spacing:-.05em}.intro{color:#50686d;margin:9px 0 24px}.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:12px;margin-bottom:23px}.stat,.filters,.panel{background:white;border:1px solid var(--line);border-radius:16px}.stat{padding:14px 18px;border-top:3px solid var(--teal)}.stat:nth-child(2){border-top-color:#bd852d}.stat:nth-child(3){border-top-color:#9cacae}.stat b{display:block;font-size:28px}.stat span,small{color:#536b72}.filters{display:flex;align-items:end;gap:10px;flex-wrap:wrap;padding:16px}.filters label{display:grid;gap:4px;font-size:13px;font-weight:bold}.search{flex:1;min-width:170px}input,button,.upload{font:inherit;border:1px solid #c9d9dc;border-radius:8px;padding:8px 11px;background:white;color:inherit}button,.upload{cursor:pointer}button:hover,.upload:hover{background:#e8f4f1}button[aria-pressed=true]{background:var(--teal);color:white}input:focus-visible,button:focus-visible,.upload:focus-within,summary:focus-visible{outline:2px solid #20847a;outline-offset:2px}.view{margin:22px 0 10px;font-size:20px}.panel{margin:0 0 14px;padding:16px 19px}.panel h3{margin:0 0 10px;font-size:17px}.panel.follow{border-left:4px solid #bd852d}.issue{border-top:1px solid var(--line);padding:12px 0}.issue:last-child{padding-bottom:0}.issue summary{cursor:pointer}.issue.closed{color:#647780}.issue.closed .title{font-weight:500}.title{font-weight:700;overflow-wrap:anywhere}.meta{display:block;margin-left:17px;font-size:13px}.badge{display:inline-block;margin:0 7px;background:#e8f4f0;color:#155d51;border-radius:20px;padding:1px 9px;font-size:12px}.closed .badge{background:#edf1f3;color:#52666e}.details{margin:10px 0 2px 17px}.details p{white-space:pre-wrap;overflow-wrap:anywhere;margin:7px 0}.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.upload input{position:absolute;width:1px;height:1px;opacity:0}.media{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,220px));gap:10px;margin-top:10px}.media img,.media video{width:100%;height:130px;object-fit:contain;background:#eef3f4;border-radius:8px}.media figure{margin:0;overflow-wrap:anywhere}.empty{color:#536b72}.notice{margin:10px 0;color:#785019}.notice:empty{display:none}.issue-board{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px;margin-bottom:18px}.issue-board form{display:grid;gap:10px}.issue-board h2{margin:0 0 8px;font-size:18px}.issue-board label{display:grid;gap:4px;font-size:13px;font-weight:bold}.issue-board textarea{min-height:78px;resize:vertical}.danger{color:#a33;border-color:#e3b9b9}.danger:hover{background:#fff0f0}@media(max-width:550px){main{margin-top:24px}.stat{padding:10px}.stat span{font-size:12px}.panel{padding:13px}.filters .search{flex-basis:100%}}
+.field-panel{margin-top:12px}
+.field-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:12px 16px;margin:14px 0}
+.field-grid label{display:grid;gap:4px;font-size:13px;font-weight:600}
+.field-grid input:not([type=checkbox]),.field-grid select{width:100%;min-width:0}
+.field-grid select{font:inherit;border:1px solid #c9d9dc;border-radius:8px;padding:8px 11px;background:white;color:inherit}
+.field-grid .empty-filter{display:flex;align-items:center;margin-top:3px;color:#536b72;font-weight:400}
+.stat.working,.panel.working{border-color:#d6a313}
+.stat.open,.panel.open{border-color:#c83d42}
+.stat.paused,.panel.paused{border-color:#8754bd}
+.stat.follow,.panel.follow{border-color:#3275c5}
+.stat.closed,.panel.closed{border-color:#288456}
+/* --- issue editing + kanban view --- */
+body.modal-open{overflow:hidden}
+body.drawer-open{overflow:hidden}
+.drawer-trigger{position:fixed;right:0;bottom:38px;z-index:70;border:0;border-right:0;border-radius:18px 0 0 18px;padding:14px 20px;background:var(--teal);color:white;font:inherit;font-weight:700;cursor:pointer;box-shadow:0 10px 30px rgba(9,40,45,.25)}
+.drawer-trigger:hover{background:#0d5149}
+.robot-info-trigger{bottom:100px;background:#2e5870}
+.robot-info-trigger:hover{background:#20455a}
+.test-feedback-trigger{bottom:162px;background:#4e617d}
+.test-feedback-trigger:hover{background:#394a62}
+.walk-paths-trigger{bottom:224px;background:#3f6b57}
+.walk-paths-trigger:hover{background:#305443}
+body.drawer-open .drawer-trigger,body.modal-open .drawer-trigger{opacity:0;pointer-events:none}
+.drawer-left{left:0;right:auto;transform:translateX(-100%);box-shadow:12px 0 40px rgba(0,0,0,.2)}
+.drawer-left.open{transform:translateX(0)}
+.drawer-backdrop{position:fixed;inset:0;z-index:80;background:rgba(8,24,30,.45)}
+.drawer-backdrop[hidden]{display:none}
+.drawer{position:fixed;top:0;right:0;bottom:0;width:min(430px,92vw);z-index:90;background:white;box-shadow:-12px 0 40px rgba(0,0,0,.2);display:flex;flex-direction:column;transform:translateX(100%);visibility:hidden;transition:transform .25s ease,visibility .25s}
+.drawer.open{transform:translateX(0);visibility:visible}
+.drawer-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:18px 20px;border-bottom:1px solid var(--line)}
+.drawer-head h2{margin:0;font-size:20px}
+.drawer-body{flex:1;padding:18px 20px;overflow-y:auto}
+.drawer .new-issue-form{display:grid;gap:10px}
+.drawer .new-issue-form label{display:grid;gap:4px;font-size:13px;font-weight:bold}
+.drawer .new-issue-form textarea{min-height:110px;resize:vertical}
+.drawer .field-grid{margin:0}
+
+.modal[hidden]{display:none}
+.modal{position:fixed;inset:0;z-index:100;display:grid;place-items:center;padding:18px;background:rgba(8,24,30,.55)}
+.modal-card{width:min(760px,100%);max-height:90vh;overflow:auto;background:white;border-radius:16px;padding:20px;box-shadow:0 24px 80px rgba(0,0,0,.28)}
+.modal-head{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.modal-head h2{margin:0;font-size:20px}
+.icon-btn{border:0;background:transparent;padding:2px 8px;font-size:24px;line-height:1}
+.modal form{display:grid;gap:13px;margin-top:12px}
+.modal label{display:grid;gap:5px;font-size:13px;font-weight:600}
+.modal textarea{width:100%;min-height:92px;resize:vertical}
+.modal .field-grid{margin:0}
+.robot-info-card{width:min(1900px,calc(100vw - 36px));max-height:92vh;padding:20px;display:flex;flex-direction:column;overflow:hidden}
+#robotInfoModal{place-items:stretch end;padding:0}
+#robotInfoModal .robot-info-card{width:min(1200px,96vw);height:100vh;max-height:100vh;border-radius:18px 0 0 18px;margin:0;box-shadow:-24px 0 80px rgba(8,24,30,.28)}
+.robot-info-card .modal-head{align-items:flex-start;flex:0 0 auto;margin-bottom:12px}
+.robot-info-sub{margin:4px 0 0;color:#536b72;font-size:13px}
+.robot-info-status{min-height:1.2em;margin:6px 0 0;color:#536b72;font-size:12px}
+.robot-info-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+.robot-info-actions > button:not(.icon-btn){padding:7px 12px}
+.robot-info-table-wrap{flex:1;min-height:0;overflow:auto;border:1px solid var(--line);border-radius:12px;background:white}
+.robot-info-table{border-collapse:separate;border-spacing:0;width:100%;min-width:1760px;font-size:13px}
+.robot-info-table th,.robot-info-table td{padding:9px 11px;text-align:left;vertical-align:middle;border-bottom:1px solid #e4edef;border-right:1px solid #edf3f4;white-space:nowrap}
+.robot-info-table th{position:sticky;top:0;z-index:2;background:#f5f9fa;color:#435b62;font-weight:700;border-bottom-color:#cedde0}
+.robot-info-table th:last-child,.robot-info-table td:last-child{border-right:0}
+.robot-info-table tbody tr:last-child td{border-bottom:0}
+.robot-info-table tbody tr:hover td{background:#f8fbfb}
+.robot-info-table .robot-row-num{width:42px;text-align:center;color:#8a9da2;font-variant-numeric:tabular-nums}
+.robot-info-table .robot-note{white-space:normal;min-width:270px;max-width:380px;overflow-wrap:anywhere}
+.robot-info-table .robot-edit-cell{padding:6px 8px}
+.robot-cell-input{width:100%;min-width:70px;padding:6px 8px;border:1px solid #c9d9dc;border-radius:7px;font:inherit;color:inherit;background:white}
+.robot-cell-notes{min-width:290px}
+.robot-edit-wrap{display:flex;align-items:center;gap:4px;min-width:0}
+.robot-color-field{display:inline-flex;align-items:center;gap:2px;flex:0 0 auto;cursor:pointer}
+.robot-color-field .robot-color-label{font-size:10px;line-height:1;font-weight:700;color:#6b7f85}
+.robot-edit-wrap .robot-color-input{width:22px;height:22px;min-width:22px;padding:0;border:1px solid #c9d9dc;border-radius:5px;background:white;cursor:pointer;flex:0 0 auto}
+.robot-edit-wrap .robot-color-input:hover{border-color:#9bb8bb}
+.robot-info-table .robot-ops-cell{padding:5px 8px;white-space:nowrap}
+.robot-info-table th.robot-ops-head,.robot-info-table td.robot-ops-cell{position:sticky;right:0;z-index:2;background:white;box-shadow:-8px 0 12px -12px rgba(8,24,30,.35)}
+.robot-info-table th.robot-ops-head{background:#f5f9fa;z-index:3}
+.robot-info-table tbody tr:hover td.robot-ops-cell{background:#f8fbfb}
+.robot-info-table .robot-delete-row{color:#b23a3a;border-color:#e2c7c7;padding:5px 9px}
+.robot-info-table .robot-delete-row:hover{background:#fbeaea}
+.robot-tag{display:inline-block;padding:2px 9px;border-radius:999px;line-height:1.55;font-size:12px;background:#dff3fb;color:#256d91}
+.robot-tag.orange{background:#ffefdb;color:#9a651f}
+.robot-tag.yellow{background:#fff6c9;color:#7c6514}
+.robot-tag.cyan{background:#d7f4f5;color:#176d73}
+.robot-tag.purple{background:#e7e4fb;color:#544197}
+.robot-tag.gray{background:#edf1f3;color:#53666d}
+.feedback-card{width:min(1900px,calc(100vw - 36px));max-height:92vh;padding:20px;display:flex;flex-direction:column;overflow:hidden;height:92vh}
+.feedback-card .modal-head{align-items:flex-start;flex:0 0 auto;margin-bottom:10px}
+.feedback-sub{margin:4px 0 0;color:#536b72;font-size:13px}
+.feedback-status{min-height:1.2em;margin:6px 0 0;color:#536b72;font-size:12px}
+.feedback-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+.feedback-actions > button:not(.icon-btn){padding:7px 12px}
+.feedback-tab-bar{display:flex;align-items:flex-end;gap:6px;flex:0 0 auto;margin:0 0 10px;border-bottom:1px solid var(--line)}
+.feedback-tab{appearance:none;border:1px solid transparent;border-bottom:0;border-radius:10px 10px 0 0;padding:8px 16px;margin-bottom:-1px;background:#f2f7f8;color:#40585e;font:inherit;font-weight:700;cursor:pointer}
+.feedback-tab:hover{background:#e8f4f1}
+.feedback-tab.active{background:white;border-color:var(--line);color:var(--teal)}
+.feedback-tab-panel{display:flex;flex-direction:column;flex:1;min-height:0}
+.test-table-page{display:flex;flex-direction:column;gap:12px}
+.test-table-page[hidden]{display:none}
+.test-page-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.test-page-head h1{margin:0}
+.test-table-page .feedback-tab-panel{flex:1 0 auto}
+.test-table-page .feedback-table-wrap{flex:none;max-height:68vh}
+.test-table-page .feedback-walk-panel{min-height:680px}
+main.test-page > :not(#testTableView):not(#openRobotInfo){display:none !important}
+
+.feedback-tab-panel[hidden]{display:none}
+.feedback-walk-panel .walk-embed-head{align-items:flex-start;flex:0 0 auto;margin-bottom:10px}
+.feedback-walk-panel .walk-embed-head h3{margin:0;font-size:18px}
+.feedback-walk-panel .walk-paths-body{flex:1;min-height:0}
+.feedback-qr-row{display:flex;align-items:center;gap:14px;flex:0 0 auto;padding:10px 14px;margin-bottom:10px;background:#f7fafb;border:1px solid var(--line);border-radius:12px}
+.feedback-qr-row img{display:block;width:128px;height:128px;object-fit:contain;background:white;border:1px solid var(--line);border-radius:8px}
+.feedback-qr-row strong{display:block;font-size:14px}
+.feedback-qr-row p{margin:3px 0;color:#536b72;font-size:12px}
+.feedback-qr-row a{font-size:12px;word-break:break-all}
+.feedback-table-wrap{flex:1;min-height:0;overflow:auto;border:1px solid var(--line);border-radius:12px;background:white}
+.feedback-table{border-collapse:separate;border-spacing:0;width:100%;min-width:1860px;font-size:13px}
+.feedback-table th,.feedback-table td{padding:9px 11px;text-align:left;vertical-align:top;border-bottom:1px solid #e4edef;border-right:1px solid #edf3f4;white-space:nowrap}
+.feedback-table th{position:sticky;top:0;z-index:2;background:#f5f9fa;color:#435b62;font-weight:700;border-bottom-color:#cedde0}
+.feedback-table th:last-child,.feedback-table td:last-child{border-right:0}
+.feedback-table tbody tr:last-child td{border-bottom:0}
+.feedback-table tbody tr:hover td{background:#f8fbfb}
+.feedback-table .feedback-index{width:42px;text-align:center;color:#8a9da2;font-variant-numeric:tabular-nums}
+.feedback-table .feedback-wrap{white-space:normal;min-width:170px;max-width:300px;overflow-wrap:anywhere}
+.feedback-table .feedback-repair-text{margin:0 0 6px;white-space:pre-wrap}
+.feedback-table .feedback-empty{padding:24px;color:#7b8b90;text-align:center}
+.feedback-media-cell{white-space:normal;min-width:150px}
+.feedback-media-grid{display:flex;flex-wrap:wrap;gap:6px}
+.feedback-media-thumb{display:block;width:70px;height:52px;object-fit:cover;border:1px solid var(--line);border-radius:6px;background:#eef3f4}
+.feedback-media-video{display:block;width:112px;height:76px;object-fit:cover;border:1px solid var(--line);border-radius:6px;background:#0b1b1f}
+.feedback-media-empty{color:#8a9da2}
+.walk-paths-card{width:min(1500px,calc(100vw - 36px));height:90vh;max-height:92vh;padding:20px;display:flex;flex-direction:column;overflow:hidden}
+.walk-paths-card .modal-head{align-items:flex-start;flex:0 0 auto;margin-bottom:12px}
+.walk-paths-sub{margin:4px 0 0;color:#536b72;font-size:13px}
+.walk-paths-status{min-height:1.2em;margin:6px 0 0;color:#536b72;font-size:12px}
+.walk-paths-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+.walk-paths-actions > button:not(.icon-btn){padding:7px 12px}
+.walk-paths-toolbar{display:flex;align-items:center;gap:18px;flex-wrap:wrap;flex:0 0 auto;padding:10px 14px;margin-bottom:12px;border:1px solid var(--line);border-radius:12px;background:#f7fafb}
+.walk-paths-toolbar label{display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:700;color:#40585e}
+.walk-paths-toolbar select{min-width:170px;padding:7px 10px;border:1px solid #c9d9dc;border-radius:8px;font:inherit;background:white;color:inherit}
+.walk-paths-toolbar input[type="range"]{width:150px;accent-color:var(--teal)}
+.walk-opacity-value{font-size:12px;color:#536b72;min-width:38px;font-variant-numeric:tabular-nums}
+.walk-paths-body{display:grid;grid-template-columns:minmax(0,1fr) minmax(260px,330px);gap:16px;flex:1;min-height:0}
+.walk-canvas-panel{display:flex;flex-direction:column;min-width:0;min-height:0}
+.walk-canvas-wrap{flex:1;min-height:260px;border:1px solid var(--line);border-radius:12px;background:white;overflow:hidden;position:relative;display:flex;align-items:center;justify-content:center}
+.walk-canvas{position:relative;width:min(100%,720px);max-height:100%;aspect-ratio:4/3;background:#fff url('futian-map.jpg') center/cover no-repeat;isolation:isolate;overflow:hidden;box-shadow:0 4px 18px rgba(9,40,45,.06)}
+.walk-calibration-bar{align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:8px 10px;margin:0 0 10px;border:1px solid #d6a313;border-radius:10px;background:#fff8e6;color:#513b0b;font-size:12px}
+.walk-calibration-bar[hidden]{display:none}
+.walk-calibration-title{font-weight:700}
+.walk-calibration-actions{display:flex;gap:6px;flex-wrap:wrap}
+.walk-calibration-actions button{padding:5px 9px;font-size:12px}
+.walk-calibration-actions .walk-calibration-save{background:#bd852d;border-color:#a87723;color:white}
+.walk-calibration-actions button:disabled{opacity:.45;cursor:not-allowed}
+.walk-calibrate-btn{margin-top:5px;padding:3px 8px;font-size:11px;background:#f0b34c;border-color:#d79a33;color:#1f2f2f}
+.walk-calibration-canvas{pointer-events:auto;cursor:crosshair;touch-action:none;box-shadow:inset 0 0 0 2px rgba(210,150,30,.55)}
+.walk-map-credit{position:absolute;right:10px;bottom:8px;padding:2px 7px;border-radius:5px;background:rgba(255,255,255,.86);color:#5b7075;font-size:10px;line-height:1.4;pointer-events:none;z-index:2}
+.walk-layer{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;mix-blend-mode:multiply;pointer-events:none;user-select:none;background:transparent}
+.walk-route-layer{mix-blend-mode:normal}
+.walk-canvas .walk-calibration-canvas{pointer-events:auto;cursor:crosshair;touch-action:none}
+.walk-empty{position:absolute;inset:0;display:grid;place-items:center;color:#7b8b90;font-size:14px;background:#fbfdfd;text-align:center;padding:20px}
+.walk-empty[hidden]{display:none}
+.walk-hint{margin:8px 0 0;color:#7b8b90;font-size:12px}
+.walk-side{min-height:0;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:12px;background:#fbfdfd;overflow:hidden}
+.walk-side-head{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line);font-weight:700;color:#40585e;font-size:13px}
+.walk-side-head span{color:#7b8b90;font-weight:500}
+.walk-layer-list{flex:1;min-height:0;overflow:auto;padding:8px;display:grid;gap:8px;align-content:start}
+.walk-layer-item{display:flex;gap:8px;align-items:flex-start;padding:7px;border:1px solid #e2ecee;border-radius:8px;background:white}
+.walk-layer-check{margin-top:4px;flex:0 0 auto;accent-color:var(--teal)}
+.walk-layer-thumb{width:44px;height:60px;object-fit:cover;border:1px solid var(--line);border-radius:5px;background:#eef3f4;flex:0 0 auto;display:block}
+.walk-layer-video-thumb{display:grid;place-items:center;background:#0b1b1f;color:white;font-size:18px;text-decoration:none}
+.walk-layer-meta{min-width:0;flex:1;font-size:12px;color:#536b72;line-height:1.45}
+.walk-layer-meta strong{display:block;color:#1f3b42;font-size:12px;overflow-wrap:anywhere}
+.walk-layer-meta a{color:#1a6b62;text-decoration:none;white-space:nowrap}
+.walk-layer-meta a:hover{text-decoration:underline}
+.walk-layer-meta .walk-layer-meta-row{display:block}
+.walk-layer-empty{color:#7b8b90;font-size:12px;padding:8px}
+@media (max-width:980px){
+  .walk-paths-body{grid-template-columns:1fr;grid-template-rows:minmax(260px,1fr) 220px}
+  .walk-canvas{width:min(100%,360px)}
+}
+.media-issue-title{margin:4px 0 0;color:#536b72;font-size:13px;overflow-wrap:anywhere}
+.media-modal-actions{margin-top:14px}
+.media-hint{margin:8px 0 0;color:#536b72;font-size:12px}
+.media .empty{grid-column:1/-1}
+.video-block,.image-block{margin-top:10px}
+.issue-media{margin:0 0 14px 17px}
+.video-block-label,.image-block-label{font-size:12px;font-weight:700;color:#536b72;margin:0 0 6px}
+.video-grid,.image-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;align-items:start}
+.video-item,.image-item{margin:0;min-width:0;overflow-wrap:anywhere}
+.image-item a{display:block}
+.video-item video,.image-item img{display:block;width:100%;aspect-ratio:4/3;height:auto;object-fit:cover;background:#eef3f4;border:1px solid var(--line);border-radius:10px}
+.video-item video{background:#0b1b1f}
+.video-thumb{position:relative;border-radius:10px;overflow:hidden}
+.board-card .video-thumb{border-radius:7px}
+.image-item,.video-item{position:relative}
+.media-delete{position:absolute;top:5px;right:5px;z-index:3;width:25px;height:25px;border:0;border-radius:50%;background:rgba(8,24,30,.78);color:#fff;font-size:16px;line-height:1;display:grid;place-items:center;padding:0;cursor:pointer;opacity:.9}
+.media-delete:hover{background:#b23a3a;opacity:1}
+.media-delete:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.media-delete:disabled{opacity:.45;cursor:wait}
+.board-card .media-delete{width:22px;height:22px;font-size:14px;top:4px;right:4px}
+.play-badge{position:absolute;inset:0;border:0;border-radius:inherit;background:rgba(8,24,30,.12);cursor:pointer;display:grid;place-items:center;padding:0}
+.play-badge::before{content:'▶';display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:rgba(8,24,30,.78);color:#fff;font-size:11px;padding-left:2px}
+.play-badge:hover{background:rgba(8,24,30,.28)}
+.play-badge:focus-visible{outline:2px solid #fff;outline-offset:-4px}
+.image-item a:hover img,.video-item:hover video{border-color:#9bb8bb;box-shadow:0 3px 10px rgba(20,60,60,.12)}
+.board-card .video-block,.board-card .image-block{margin-top:9px}
+.board-card .video-grid,.board-card .image-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.board-card .video-item video,.board-card .image-item img{border-radius:7px}
+.form-actions{display:flex;justify-content:flex-end;gap:8px}
+section.stats{margin-bottom:0}
+.section-divider{border:0;border-top:1px solid var(--line);margin:16px 0}
+.activity-panel{margin:0 0 14px;padding:14px 16px;background:white;border:1px solid var(--line);border-radius:16px}
+.activity-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:8px}
+.activity-head h2{margin:0;font-size:17px}
+.activity-head button{padding:6px 11px;font-size:12px}
+.activity-sub{margin:4px 0 0;color:#536b72;font-size:12px}
+.activity-list{max-height:240px;overflow-y:auto;border-top:1px solid var(--line)}
+.activity-item{padding:9px 0;border-bottom:1px solid var(--line);font-size:13px}
+.activity-item:last-child{border-bottom:0}
+.activity-meta{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:12px;color:#536b72}
+.activity-actor{font-weight:700;color:#102e34}
+.activity-action{display:inline-block;padding:1px 7px;border-radius:999px;background:#e8f4f0;color:#155d51}
+.activity-time{margin-left:auto}
+.activity-summary{margin:4px 0 0;overflow-wrap:anywhere;white-space:pre-wrap}
+.activity-empty{margin:0;padding:12px 0;color:#7b8b90;font-size:13px}
+.activity-status{min-height:1.2em;margin:6px 0 0;color:#536b72;font-size:12px}
+.query-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:0 0 14px;padding:10px 14px;background:white;border:1px solid var(--line);border-radius:14px}
+.search-box{display:flex;align-items:center;gap:8px;flex:1;min-width:220px;max-width:520px;height:42px;padding:0 14px;background:white;border:1px solid var(--line);border-radius:12px}
+.search-box:focus-within{outline:2px solid #20847a;outline-offset:2px}
+.search-icon{width:16px;height:16px;flex:0 0 auto;color:#536b72}
+.search-box input{flex:1;min-width:0;height:100%;border:0;border-radius:0;padding:0;background:transparent;outline:none}
+.search-box input:focus-visible{outline:none}
+.filter-button{display:inline-flex;align-items:center;gap:7px;height:42px;padding:0 14px;border-radius:12px;background:white;border:1px solid var(--line);color:inherit;font-weight:600;cursor:pointer}
+.filter-button:hover{background:#e8f4f1}
+.filter-icon{width:16px;height:16px}
+.filter-count{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:var(--teal);color:white;font-size:11px;line-height:1}
+.filter-count[hidden]{display:none}
+.content-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:0 0 12px;padding-top:14px;border-top:1px solid var(--line)}
+.content-head .view{margin:0;font-size:20px}
+.view-switch{display:flex;gap:6px}
+.board-column-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 12px;padding:10px 14px;background:white;border:1px solid var(--line);border-radius:12px}
+.board-column-bar[hidden]{display:none}
+.board-column-bar>span{font-size:13px;font-weight:700;color:#536b72}
+.column-toggles{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.column-toggle{display:flex;align-items:center;gap:5px;font-size:13px;cursor:pointer;user-select:none}
+.column-toggle input{width:auto;margin:0}
+.status-control{display:flex;align-items:center;gap:5px;font-size:12px;color:#536b72;white-space:nowrap}
+.status-control select{font:inherit;border:1px solid #c9d9dc;border-radius:8px;padding:5px 8px;background:white;color:inherit}
+button.stat{appearance:none;display:block;width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer}
+button.stat:hover{border-color:#9bb8bb}
+button.stat[aria-pressed="true"]{background:#e8f4f0;color:inherit;box-shadow:0 0 0 2px var(--teal) inset}
+.board{display:grid;grid-template-columns:repeat(5,minmax(185px,1fr));gap:12px;overflow-x:auto;padding:2px 2px 10px}
+.board-column{min-height:240px;padding:11px;background:#f7fafb;border:1px solid var(--line);border-radius:14px}
+.board-column h3{margin:0 0 10px;font-size:15px}
+.board-card{background:white;border:1px solid var(--line);border-left:4px solid var(--teal);border-radius:11px;padding:11px;margin-bottom:9px}
+.board-card.open{border-left-color:#c83d42}
+.board-card.working{border-left-color:#d6a313}
+.board-card.follow{border-left-color:#3275c5}
+.board-card.paused{border-left-color:#8754bd}
+.board-card.closed{border-left-color:#288456}
+.board-card.urgent{border-color:#c83d42;box-shadow:0 0 0 2px rgba(200,61,66,.22)}
+.board-title{font-weight:700;overflow-wrap:anywhere}
+.board-meta{display:block;margin-top:5px;font-size:12px;color:#536b72;overflow-wrap:anywhere}
+.board-card .badge{margin:7px 0 0}
+.board-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
+.small-btn{font-size:12px;padding:5px 8px}
+.board-empty{font-size:12px;color:#7b8b90;margin:6px 0}
+.next-action{background:var(--teal);border-color:var(--teal);color:white}
+.next-action:hover{background:#0d5149}
+@media (max-width:640px){
+  .modal{padding:10px}
+  .modal-card{padding:15px}
+  .board{grid-template-columns:repeat(5,minmax(160px,1fr))}
+}
+
+.header-right{display:flex;align-items:center;gap:10px;min-width:0}
+.header-right #userEmail{max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.header-right button{background:transparent;color:white;border-color:#4c6d70;padding:4px 9px;font-size:12px}
+.header-right button:hover{background:#1b4a50}
+#app[hidden]{display:none}
+.auth-card{width:min(420px,100%)}
+.auth-card h2{margin:0 0 8px;font-size:22px}
+.auth-card>p{margin:0 0 14px;color:#536b72;font-size:13px}
+.auth-card form{display:grid;gap:12px}
+.auth-card .form-actions{justify-content:flex-start}
+#authMessage{min-height:1.4em;margin:10px 0 0}
+.repair-table-page{display:flex;flex-direction:column;gap:12px}
+.repair-table-page[hidden]{display:none}
+.repair-tab-panel{display:flex;flex-direction:column;gap:16px;flex:1 0 auto}
+.repair-tab-panel[hidden]{display:none}
+main.repair-page > :not(#repairTableView):not(#openRobotInfo){display:none !important}
+.repair-form{background:white;border:1px solid var(--line);border-radius:16px;padding:18px;display:flex;flex-direction:column;gap:14px}
+.repair-sheet-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.repair-company{font-size:13px;font-weight:700;color:#476268;margin-bottom:4px}
+.repair-sheet-head h2{margin:0;font-size:24px;letter-spacing:-.03em}
+.repair-sheet-code{margin:3px 0 0;color:#6c8388;font-size:12px}
+.repair-form-no{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;color:#40585e}
+.repair-form-no input{width:170px}
+.repair-meta-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.repair-meta-grid > *{border-right:1px solid #e2eced;border-bottom:1px solid #e2eced}
+.repair-meta-grid > :nth-child(3n){border-right:0}
+.repair-meta-grid > :nth-last-child(-n+3){border-bottom:0}
+.repair-meta-grid label{display:flex;flex-direction:column;gap:4px;padding:10px 12px;font-size:12px;font-weight:700;color:#50686d}
+.repair-meta-grid input{width:100%;min-width:0;padding:7px 9px}
+.repair-meta-empty{background:#f8fbfb}
+.repair-table-wrap{overflow:auto;border:1px solid var(--line);border-radius:12px}
+.repair-table{border-collapse:separate;border-spacing:0;width:100%;min-width:760px;background:white}
+.repair-table th,.repair-table td{border-right:1px solid #e2eced;border-bottom:1px solid #e2eced;padding:9px 10px;vertical-align:top;font-size:13px;text-align:left}
+.repair-table th:last-child,.repair-table td:last-child{border-right:0}
+.repair-table tr:last-child td,.repair-table tr:last-child th{border-bottom:0}
+.repair-table thead th{background:#f3f8f9;color:#40585e;font-weight:700;position:sticky;top:0;z-index:1}
+.repair-table .repair-category{width:92px;text-align:center;vertical-align:middle;font-weight:700;background:#f8fbfb}
+.repair-table .repair-item-col{width:46%}
+.repair-table input[type=text],.repair-table textarea{width:100%;min-width:0;padding:6px 8px}
+.repair-table textarea{min-height:56px;resize:vertical}
+.repair-result-options{display:flex;align-items:center;gap:12px;flex-wrap:wrap;white-space:nowrap}
+.repair-result-options label{display:inline-flex;align-items:center;gap:4px;font-size:12px;cursor:pointer}
+.repair-result-options input[type=radio]{width:auto;margin:0}
+.repair-detail-label{width:150px;background:#f8fbfb;font-weight:700;vertical-align:middle}
+.repair-detail-cell{background:white}
+.repair-check-line{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:12px;margin-bottom:10px}
+.repair-check-line > span{font-weight:700}
+.repair-check-line label{display:inline-flex;align-items:center;gap:4px;cursor:pointer}
+.repair-check-line input[type=checkbox]{width:auto;margin:0}
+.repair-check-line input[type=text]{width:150px;padding:6px 8px}
+.repair-block-label{display:grid;gap:5px;font-size:12px;font-weight:700;color:#50686d}
+.repair-result-block{display:grid;gap:8px}
+.repair-result-block label{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12px;cursor:pointer}
+.repair-result-block input[type=radio]{width:auto;margin:0}
+.repair-result-block input[type=text]{flex:1;min-width:180px;padding:6px 8px}
+.repair-section-title{margin:0;font-size:15px}
+.repair-hint{margin:0;font-size:12px;line-height:1.7;color:#526b71}
+.repair-notes{display:grid;gap:5px;font-size:12px;font-weight:700;color:#50686d}
+.repair-notes textarea{min-height:70px;resize:vertical}
+.repair-form-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.repair-primary-btn{background:var(--teal);border-color:var(--teal);color:white;font-weight:700}
+.repair-primary-btn:hover{background:#0d5149}
+.repair-reset-btn{background:#f2f7f8}
+.repair-form-message{font-size:13px;color:#2a6f68}
+.repair-form-message.is-error{color:#b23a3a}
+.repair-records{background:white;border:1px solid var(--line);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:10px}
+.repair-records-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.repair-records-head h3{margin:0;font-size:16px}
+.repair-records-head span{font-size:12px;color:#647a80}
+.repair-records-wrap{overflow:auto;border:1px solid var(--line);border-radius:12px}
+.repair-records-table{border-collapse:separate;border-spacing:0;width:100%;min-width:760px}
+.repair-records-table th,.repair-records-table td{border-bottom:1px solid #e2eced;padding:9px 10px;text-align:left;font-size:12px;white-space:nowrap}
+.repair-records-table th{background:#f3f8f9;color:#40585e}
+.repair-records-table tr:last-child td{border-bottom:0}
+.repair-record-action{padding:5px 10px;font-size:12px}
+.repair-record-empty{text-align:center;color:#647a80}
+@media (max-width:760px){
+  .repair-meta-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .repair-meta-grid > *{border-right:1px solid #e2eced}
+  .repair-meta-grid > :nth-child(3n){border-right:1px solid #e2eced}
+  .repair-meta-grid > :nth-child(2n){border-right:0}
+  .repair-meta-grid > :nth-last-child(-n+3){border-bottom:0}
+  .repair-sheet-head h2{font-size:20px}
+}
+
+[hidden]{display:none !important}
+.header-right{flex-wrap:wrap;justify-content:flex-end;font-size:13px;color:#b9d1d1}
+.header-right a{color:#d8ecec;text-decoration:none}
+.header-right a:hover{text-decoration:underline}
+.entry-card{background:white;border:1px solid var(--line);border-radius:16px;padding:24px;box-shadow:0 10px 30px rgba(9,40,45,.06)}
+.entry-auth{width:min(460px,100%);margin:30px auto}
+.entry-auth h1{font-size:30px}
+.entry-auth p{color:#50686d;margin:9px 0 18px}
+.entry-auth form{display:grid;gap:14px}
+.entry-auth label{display:grid;gap:6px;font-size:13px;font-weight:700}
+.entry-auth input{width:100%}
+.entry-submit{display:block;width:min(320px,100%);padding:11px 16px;border:0;border-radius:8px;background:var(--teal);color:white;font:inherit;font-weight:700;cursor:pointer}
+.entry-submit:hover{background:#0d5149}
+.entry-submit:disabled{opacity:.65;cursor:wait}
+.entry-status{min-height:1.4em;margin:12px 0 0;color:#536b72;font-size:13px}
+.entry-status.error{color:#b23a3a}
+.entry-form-head{padding:0 2px}
+.entry-form-head h1{margin:0}
+.entry-form-head p{margin:8px 0 0;color:#536b72}
+.entry-form-panel{padding:0 2px}
+.entry-qr-note{font-size:12px;color:#647a80;margin:0 0 12px}
+@media (max-width:640px){
+  header{align-items:flex-start;flex-direction:column}
+  .header-right{justify-content:flex-start}
+  .entry-auth{padding:18px}
+  .entry-card{padding:18px;border-radius:12px}
+}
+</style>
+</head>
+<body>
+<header>
+  <strong>机器狗 · 维修表</strong>
+  <div class="header-right">
+    <span id="userName"></span>
+    <a href="./">返回网站</a>
+    <button id="logoutBtn" type="button" hidden>退出</button>
+  </div>
+</header>
+<main>
+  <section id="loadingScreen" class="entry-card entry-auth">
+    <h1>维修表</h1>
+    <p>正在检查登录状态…</p>
+  </section>
+
+  <section id="authScreen" class="entry-card entry-auth" hidden>
+    <h1>账号登录</h1>
+    <p>请先登录网站账号，再填写维护检查表或维修记录表。提交人将自动记录为当前登录用户。</p>
+    <form id="authForm">
+      <label>用户名<input id="authEmail" type="text" required autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="请输入用户名"></label>
+      <label>密码<input id="authPassword" type="password" required minlength="6" autocomplete="current-password"></label>
+      <button type="submit" class="entry-submit">登录</button>
+    </form>
+    <p id="authMessage" class="entry-status" role="status"></p>
+  </section>
+
+  <section id="formScreen" hidden>
+    <div class="test-page-head entry-form-head">
+      <div>
+        <h1>维修表</h1>
+        <p>扫描二维码填写维护检查表或维修记录表；保存后可在网站维修表页面查看记录。</p>
+        <p id="entryMessage" class="feedback-status" role="status"></p>
+      </div>
+    </div>
+    <div class="feedback-tab-bar" role="tablist" aria-label="维修表填写">
+      <button id="entryTabMaintenance" class="feedback-tab active" type="button" role="tab" aria-selected="true">维护检查表</button>
+      <button id="entryTabRecord" class="feedback-tab" type="button" role="tab" aria-selected="false">维修记录表</button>
+    </div>
+    <div id="entryMaintenancePanel" class="feedback-tab-panel repair-tab-panel entry-form-panel" role="tabpanel" aria-labelledby="entryTabMaintenance">
+      <form id="maintenanceForm" class="repair-form" autocomplete="off">
+      <div class="repair-sheet-head">
+        <div>
+          <div class="repair-company">光年创新（深圳）科技有限公司</div>
+          <h2>四足机器人维护检查表</h2>
+          <p class="repair-sheet-code">LTR-ASS001_V1.0</p>
+        </div>
+        <label class="repair-form-no">表单号<input name="formNo" value="ASS001-" required maxlength="80"></label>
+      </div>
+      <div class="repair-meta-grid">
+        <label>机器人编号<input name="robotNo" required maxlength="80"></label>
+        <label>维护地点<input name="location" maxlength="120"></label>
+        <label>维护人员<input name="personnel" maxlength="80"></label>
+        <label>维护开始时间<input name="startTime" type="datetime-local"></label>
+        <label>维护结束时间<input name="endTime" type="datetime-local"></label>
+        <div class="repair-meta-empty" aria-hidden="true"></div>
+        <label>电源控制板软件版本<input name="powerVersion" maxlength="80"></label>
+        <label>驱动板软件版本<input name="driverVersion" maxlength="80"></label>
+        <label>验收人员<input name="acceptor" maxlength="80"></label>
+      </div>
+      <div class="repair-table-wrap">
+        <table class="repair-table repair-checklist-table">
+          <thead><tr><th scope="col">类型</th><th scope="col">序号/检查项目</th><th scope="col">检查结果</th><th scope="col">异常说明/实测值</th></tr></thead>
+          <tbody id="maintenanceChecklistBody"></tbody>
+        </table>
+      </div>
+      <p class="repair-hint">填写说明：每项勾选“正常 / 异常”，异常情况及实测值填写在记录栏。</p>
+      <h3 class="repair-section-title">异常处理及复检记录</h3>
+      <div class="repair-table-wrap">
+        <table class="repair-table repair-anomaly-table">
+          <thead><tr><th scope="col">异常内容/维修表单号</th><th scope="col">处理方案</th><th scope="col">复检结果</th></tr></thead>
+          <tbody id="maintenanceAnomalyBody"></tbody>
+        </table>
+      </div>
+      <label class="repair-notes">备注<textarea name="notes" rows="3"></textarea></label>
+      <p class="repair-hint">1. 此表完成填写后需拍照/扫描至项目管理人员登记入库。<br>2. 简单异常处理及复检记录可随表记录，复杂问题需使用维修记录表详细记录，填写维修表单号绑定。</p>
+      <div class="repair-form-actions">
+        <button type="submit" class="repair-primary-btn">保存维护检查表</button>
+        <button type="button" id="maintenanceReset" class="repair-reset-btn">新建/清空</button>
+        <span id="maintenanceFormMessage" class="repair-form-message" role="status"></span>
+      </div>
+    </form>
+    </div>
+    <div id="entryRepairPanel" class="feedback-tab-panel repair-tab-panel entry-form-panel" role="tabpanel" aria-labelledby="entryTabRecord" hidden>
+      <form id="repairRecordForm" class="repair-form" autocomplete="off">
+      <div class="repair-sheet-head">
+        <div>
+          <div class="repair-company">光年创新（深圳）科技有限公司</div>
+          <h2>四足机器人维修记录表</h2>
+          <p class="repair-sheet-code">LTR-ASS002_V1.0</p>
+        </div>
+        <label class="repair-form-no">表单号<input name="formNo" value="ASS002-" required maxlength="80"></label>
+      </div>
+      <div class="repair-meta-grid">
+        <label>机器人编号<input name="robotNo" required maxlength="80"></label>
+        <label>维修地点<input name="location" maxlength="120"></label>
+        <label>维修人员<input name="personnel" maxlength="80"></label>
+        <label>故障日期<input name="faultDate" type="date"></label>
+        <label>维修日期<input name="repairDate" type="date"></label>
+        <label>维修工时<input name="repairHours" maxlength="40" placeholder="例如：2 小时"></label>
+        <label>电源控制板软件版本<input name="powerVersion" maxlength="80"></label>
+        <label>驱动板软件版本<input name="driverVersion" maxlength="80"></label>
+        <label>验收人员<input name="acceptor" maxlength="80"></label>
+      </div>
+      <div class="repair-table-wrap">
+        <table class="repair-table repair-detail-table">
+          <thead><tr><th colspan="2">维修记录详情</th></tr></thead>
+          <tbody>
+            <tr>
+              <th scope="row" class="repair-detail-label">故障现象记录</th>
+              <td class="repair-detail-cell">
+                <div class="repair-check-line">
+                  <span>故障分类：</span>
+                  <label><input type="checkbox" name="faultCategories" value="机械故障">机械故障</label>
+                  <label><input type="checkbox" name="faultCategories" value="电气故障">电气故障</label>
+                  <label>其他 <input type="text" name="faultCategoryOther" maxlength="120" placeholder="请填写"></label>
+                </div>
+                <label class="repair-block-label">详细描述<textarea name="faultDescription" rows="4"></textarea></label>
+              </td>
+            </tr>
+            <tr>
+              <th scope="row" class="repair-detail-label">故障原因定位</th>
+              <td class="repair-detail-cell">
+                <div class="repair-check-line">
+                  <span>根因定位：</span>
+                  <label><input type="checkbox" name="rootCauses" value="设计缺陷">设计缺陷</label>
+                  <label><input type="checkbox" name="rootCauses" value="物料问题">物料问题</label>
+                  <label><input type="checkbox" name="rootCauses" value="制造工艺">制造工艺</label>
+                  <label><input type="checkbox" name="rootCauses" value="使用不当">使用不当</label>
+                  <label><input type="checkbox" name="rootCauses" value="软件 Bug">软件 Bug</label>
+                  <label><input type="checkbox" name="rootCauses" value="老化磨损">老化磨损</label>
+                  <label><input type="checkbox" name="rootCauses" value="环境因素">环境因素</label>
+                  <label>其他 <input type="text" name="rootCauseOther" maxlength="120" placeholder="请填写"></label>
+                </div>
+                <label class="repair-block-label">详细描述<textarea name="rootDescription" rows="4"></textarea></label>
+              </td>
+            </tr>
+            <tr>
+              <th scope="row" class="repair-detail-label">维修处理方案</th>
+              <td class="repair-detail-cell"><textarea name="repairPlan" rows="4"></textarea></td>
+            </tr>
+            <tr>
+              <th scope="row" class="repair-detail-label">维修测试结果</th>
+              <td class="repair-detail-cell">
+                <div class="repair-result-block">
+                  <label><input type="radio" name="testResult" value="完全修复"> 完全修复，设备运行正常、各项功能达标</label>
+                  <label><input type="radio" name="testResult" value="临时修复"> 临时修复，仍存在轻微隐患，备注：<input type="text" name="testTempNote" maxlength="200"></label>
+                  <label><input type="radio" name="testResult" value="未修复"> 未修复，后续处理方案：<input type="text" name="testFollowup" maxlength="200"></label>
+                </div>
+              </td>
+            </tr>
+            <tr>
+              <th scope="row" class="repair-detail-label">预防改进措施</th>
+              <td class="repair-detail-cell"><textarea name="prevention" rows="4"></textarea></td>
+            </tr>
+            <tr>
+              <th scope="row" class="repair-detail-label">其他附件<br>（旧件去向等）</th>
+              <td class="repair-detail-cell"><textarea name="attachments" rows="3"></textarea></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="repair-hint">备注：此表完成填写后需拍照/扫描至项目管理人员登记入库。</p>
+      <div class="repair-form-actions">
+        <button type="submit" class="repair-primary-btn">保存维修记录表</button>
+        <button type="button" id="repairRecordReset" class="repair-reset-btn">新建/清空</button>
+        <span id="repairRecordFormMessage" class="repair-form-message" role="status"></span>
+      </div>
+    </form>
+    </div>
+  </section>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const SUPABASE_URL = 'https://szsqexlajezblltfcsep.supabase.co';
+const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InN6c3FleGxhamV6YmxsdGZjc2VwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTcyMzQzODIsImV4cCI6MjExMjgxMDM4Mn0.NY5I05o7MCu2e6VoxHgPOCaOentgcdXDKeP_NFe7Mos';
+const USERNAME_EMAIL_MAP = {
+  admin: 'codex-test@example.com',
+  luohao: 'user01@example.com',
+  taotao: 'user02@example.com',
+  zhanglingwei: 'user03@example.com',
+  zhaojie: 'user04@example.com',
+  lishuang: 'user05@example.com',
+  chengtaoyu: 'user06@example.com',
+  yuzhi: 'user07@example.com',
+  huangchunmiao: 'user08@example.com',
+  luoweijun: 'user09@example.com',
+  tanjunhao: 'user10@example.com',
+  zhangliping: 'user11@example.com',
+  zhangshilin: 'user12@example.com',
+  zhouruichen: 'user13@example.com',
+  denghongjie: 'user14@example.com',
+  linhaoxin: 'user15@example.com',
+  huangrong: 'user16@example.com',
+  zhaihaochuan: 'user17@example.com',
+  liwanlei: 'user18@example.com'
+};
+const REPAIR_RECORDS_TABLE = 'maintenance_records';
+const MAINTENANCE_CHECKS = [
+  { no: 1, category: '静态检查', text: '壳体、电机连接处螺丝是否松动或缺失?' },
+  { no: 2, category: '静态检查', text: '各个自由度关节电机旋转转动是否平顺?' },
+  { no: 3, category: '静态检查', text: '腿部是否存在异常晃动?' },
+  { no: 4, category: '静态检查', text: '轮毂螺钉是否松动，轮胎磨损是否异常?' },
+  { no: 5, category: '静态检查', text: '轮毂、膝关节电机线束接头是否松动?' },
+  { no: 6, category: '静态检查', text: '外壳漏电或者与信号地导通?' },
+  { no: 7, category: '静态检查', text: '主板、电源控制板接头是否松动，胶是否脱落?' },
+  { no: 8, category: '静态检查', text: '机舱内、腿部线束是否有破损?' },
+  { no: 9, category: '静态检查', text: '四条 CAN 总线阻抗 60Ω+10%?' },
+  { no: 10, category: '静态检查', text: '急停按钮能否正常旋停? 阻尼感是否异常?' },
+  { no: 11, category: '静态检查', text: '千兆网口、USB3.0 能否按照正常速率协商连接?' },
+  { no: 12, category: '静态检查', text: '当前电池电量是否与 VOUT 电压匹配?' },
+  { no: 13, category: '动态检查', text: '零位是否正常?' },
+  { no: 14, category: '动态检查', text: '能否正常进入运控、站立、蹲下、阻尼模式?' },
+  { no: 15, category: '动态检查', text: '前进、后退、左转、右转、左右平移是否顺?' },
+  { no: 16, category: '动态检查', text: '持续站立 10min 后，逐个电机检查是否存在异常发热?' }
+];
+const ENTRY_FORMS = {
+  maintenance: { formId: 'maintenanceForm', messageId: 'maintenanceFormMessage', defaultPrefix: 'ASS001-' },
+  repair: { formId: 'repairRecordForm', messageId: 'repairRecordFormMessage', defaultPrefix: 'ASS002-' }
+};
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+const byId = id => document.getElementById(id);
+let currentSession = null;
+let currentActor = '';
+let entryTab = 'maintenance';
+let submitting = false;
+
+function usernameToEmail(value) {
+  const name = String(value || '').trim();
+  if (!name) return '';
+  if (name.includes('@')) return name;
+  return USERNAME_EMAIL_MAP[name.toLowerCase()] || '';
+}
+
+function emailToUsername(email) {
+  const normalized = String(email || '').toLowerCase();
+  const match = Object.entries(USERNAME_EMAIL_MAP).find(([, accountEmail]) => accountEmail.toLowerCase() === normalized);
+  return match ? match[0] : String(email || '').split('@')[0];
+}
+
+function showScreen(id) {
+  for (const name of ['loadingScreen', 'authScreen', 'formScreen']) {
+    byId(name).hidden = name !== id;
+  }
+}
+
+function setAuthMessage(text, error = false) {
+  const message = byId('authMessage');
+  message.textContent = text;
+  message.classList.toggle('error', Boolean(error));
+}
+
+function setFormMessage(type, text, error = false) {
+  const message = byId(ENTRY_FORMS[type].messageId);
+  message.textContent = text;
+  message.classList.toggle('is-error', Boolean(error));
+}
+
+function prefillPersonnel() {
+  for (const type of ['maintenance', 'repair']) {
+    const form = byId(ENTRY_FORMS[type].formId);
+    const field = form?.elements?.personnel;
+    if (field && !field.value) field.value = currentActor || '';
+  }
+}
+
+function setEntryTab(tab) {
+  const type = tab === 'repair' ? 'repair' : 'maintenance';
+  entryTab = type;
+  const maintenance = type === 'maintenance';
+  byId('entryTabMaintenance').classList.toggle('active', maintenance);
+  byId('entryTabRecord').classList.toggle('active', !maintenance);
+  byId('entryTabMaintenance').setAttribute('aria-selected', String(maintenance));
+  byId('entryTabRecord').setAttribute('aria-selected', String(!maintenance));
+  byId('entryMaintenancePanel').hidden = !maintenance;
+  byId('entryRepairPanel').hidden = maintenance;
+  try {
+    history.replaceState(null, '', '?form=' + type);
+  } catch (error) {}
+}
+
+function applySession(session) {
+  currentSession = session;
+  const email = String(session?.user?.email || '').toLowerCase();
+  const username = email ? emailToUsername(email) : '';
+  currentActor = username;
+  byId('userName').textContent = username;
+  byId('logoutBtn').hidden = !session;
+  if (session) {
+    prefillPersonnel();
+    showScreen('formScreen');
+  } else {
+    showScreen('authScreen');
+  }
+}
+
+function renderMaintenanceFormRows() {
+  const checklistBody = byId('maintenanceChecklistBody');
+  if (!checklistBody) return;
+  const categoryCounts = {};
+  for (const item of MAINTENANCE_CHECKS) {
+    categoryCounts[item.category] = (categoryCounts[item.category] || 0) + 1;
+  }
+  const rows = [];
+  let lastCategory = '';
+  for (const item of MAINTENANCE_CHECKS) {
+    const tr = document.createElement('tr');
+    if (item.category !== lastCategory) {
+      lastCategory = item.category;
+      const category = document.createElement('th');
+      category.className = 'repair-category';
+      category.textContent = item.category;
+      category.rowSpan = categoryCounts[item.category];
+      category.scope = 'row';
+      tr.append(category);
+    }
+    const itemCell = document.createElement('td');
+    itemCell.className = 'repair-item-col';
+    itemCell.textContent = item.no + '、' + item.text;
+    tr.append(itemCell);
+    const resultCell = document.createElement('td');
+    const resultOptions = document.createElement('div');
+    resultOptions.className = 'repair-result-options';
+    for (const result of ['正常', '异常']) {
+      const label = document.createElement('label');
+      const input = document.createElement('input');
+      input.type = 'radio';
+      input.name = 'check_' + item.no + '_result';
+      input.value = result;
+      label.append(input, document.createTextNode(result));
+      resultOptions.append(label);
+    }
+    resultCell.append(resultOptions);
+    tr.append(resultCell);
+    const noteCell = document.createElement('td');
+    const noteInput = document.createElement('input');
+    noteInput.type = 'text';
+    noteInput.name = 'check_' + item.no + '_note';
+    noteInput.placeholder = '异常说明/实测值';
+    noteInput.maxLength = 300;
+    noteCell.append(noteInput);
+    tr.append(noteCell);
+    rows.push(tr);
+  }
+  checklistBody.replaceChildren(...rows);
+
+  const anomalyBody = byId('maintenanceAnomalyBody');
+  if (!anomalyBody) return;
+  const anomalyRows = [];
+  for (let index = 1; index <= 3; index++) {
+    const tr = document.createElement('tr');
+    const fields = [
+      { name: 'anomaly_' + index + '_content', placeholder: '异常内容/维修表单号', tag: 'input' },
+      { name: 'anomaly_' + index + '_plan', placeholder: '处理方案', tag: 'textarea' },
+      { name: 'anomaly_' + index + '_result', placeholder: '复检结果', tag: 'input' }
+    ];
+    for (const field of fields) {
+      const td = document.createElement('td');
+      const control = document.createElement(field.tag);
+      control.name = field.name;
+      control.placeholder = field.placeholder;
+      if (field.tag === 'textarea') control.rows = 2;
+      else control.type = 'text';
+      td.append(control);
+      tr.append(td);
+    }
+    anomalyRows.push(tr);
+  }
+  anomalyBody.replaceChildren(...anomalyRows);
+}
+
+function formDataToObject(form) {
+  const data = {};
+  for (const [name, raw] of new FormData(form).entries()) {
+    const value = String(raw);
+    if (Object.prototype.hasOwnProperty.call(data, name)) {
+      if (Array.isArray(data[name])) data[name].push(value);
+      else data[name] = [data[name], value];
+    } else {
+      data[name] = value;
+    }
+  }
+  return data;
+}
+
+function entryRecordDate(type, data) {
+  const values = type === 'maintenance'
+    ? [data.startTime, data.endTime]
+    : [data.repairDate, data.faultDate];
+  for (const value of values) {
+    const text = String(value || '');
+    if (/^\d{4}-\d{2}-\d{2}/.test(text)) return text.slice(0, 10);
+  }
+  return null;
+}
+
+function resetEntryForm(type) {
+  const form = byId(ENTRY_FORMS[type].formId);
+  if (!form) return;
+  form.reset();
+  const formNo = form.elements.formNo;
+  if (formNo && !formNo.value) formNo.value = ENTRY_FORMS[type].defaultPrefix;
+  if (form.elements.personnel) form.elements.personnel.value = currentActor || '';
+  setFormMessage(type, '');
+}
+
+async function saveEntryRecord(type, event) {
+  event.preventDefault();
+  if (submitting) return;
+  const config = ENTRY_FORMS[type];
+  const form = byId(config.formId);
+  const button = form.querySelector('button[type="submit"]');
+  const data = formDataToObject(form);
+  submitting = true;
+  if (button) button.disabled = true;
+  setFormMessage(type, '正在保存…');
+  try {
+    const { error } = await sb
+      .from(REPAIR_RECORDS_TABLE)
+      .insert({
+        form_type: type,
+        form_no: data.formNo || '',
+        robot_no: data.robotNo || '',
+        location: data.location || '',
+        personnel: data.personnel || '',
+        record_date: entryRecordDate(type, data),
+        data,
+        created_by: currentActor || null
+      })
+      .select()
+      .single();
+    if (error) throw error;
+    setFormMessage(type, '已保存，可在网站维修表页面查看。');
+  } catch (error) {
+    console.error(error);
+    setFormMessage(type, '保存失败：' + (error?.message || '请检查登录状态或网络。'), true);
+  } finally {
+    submitting = false;
+    if (button) button.disabled = false;
+  }
+}
+
+byId('authForm').onsubmit = async event => {
+  event.preventDefault();
+  const username = byId('authEmail').value.trim();
+  const email = usernameToEmail(username);
+  const password = byId('authPassword').value;
+  if (!email) {
+    setAuthMessage('登录失败：用户名或密码不正确。', true);
+    return;
+  }
+  setAuthMessage('登录中…');
+  const { data, error } = await sb.auth.signInWithPassword({ email, password });
+  if (error) {
+    const message = /invalid login credentials/i.test(error.message || '')
+      ? '用户名或密码不正确。'
+      : (error.message || '请检查用户名和密码');
+    setAuthMessage('登录失败：' + message, true);
+    return;
+  }
+  byId('authPassword').value = '';
+  setAuthMessage('');
+  applySession(data.session);
+};
+
+byId('logoutBtn').onclick = async () => {
+  await sb.auth.signOut();
+  applySession(null);
+};
+
+byId('entryTabMaintenance').onclick = () => setEntryTab('maintenance');
+byId('entryTabRecord').onclick = () => setEntryTab('repair');
+byId('maintenanceForm').addEventListener('submit', event => saveEntryRecord('maintenance', event));
+byId('repairRecordForm').addEventListener('submit', event => saveEntryRecord('repair', event));
+byId('maintenanceReset').onclick = () => resetEntryForm('maintenance');
+byId('repairRecordReset').onclick = () => resetEntryForm('repair');
+
+function parseFormType() {
+  return new URLSearchParams(location.search).get('form') === 'repair' ? 'repair' : 'maintenance';
+}
+
+async function boot() {
+  setEntryTab(parseFormType());
+  renderMaintenanceFormRows();
+  try {
+    const { data: { session } } = await sb.auth.getSession();
+    applySession(session);
+  } catch (error) {
+    console.error(error);
+    showScreen('authScreen');
+  }
+  sb.auth.onAuthStateChange((event, session) => {
+    if (event === 'SIGNED_IN' || event === 'SIGNED_OUT') applySession(session);
+  });
+}
+
+boot();
+
+</script>
+</body>
+</html>
