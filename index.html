@@ -90,12 +90,22 @@ body.drawer-open .drawer-trigger,body.modal-open .drawer-trigger{opacity:0;point
 .robot-tag.cyan{background:#d7f4f5;color:#176d73}
 .robot-tag.purple{background:#e7e4fb;color:#544197}
 .robot-tag.gray{background:#edf1f3;color:#53666d}
-.feedback-card{width:min(1900px,calc(100vw - 36px));max-height:92vh;padding:20px;display:flex;flex-direction:column;overflow:hidden}
+.feedback-card{width:min(1900px,calc(100vw - 36px));max-height:92vh;padding:20px;display:flex;flex-direction:column;overflow:hidden;height:92vh}
 .feedback-card .modal-head{align-items:flex-start;flex:0 0 auto;margin-bottom:10px}
 .feedback-sub{margin:4px 0 0;color:#536b72;font-size:13px}
 .feedback-status{min-height:1.2em;margin:6px 0 0;color:#536b72;font-size:12px}
 .feedback-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap}
 .feedback-actions > button:not(.icon-btn){padding:7px 12px}
+.feedback-card{height:92vh}
+.feedback-tab-bar{display:flex;align-items:flex-end;gap:6px;flex:0 0 auto;margin:0 0 10px;border-bottom:1px solid var(--line)}
+.feedback-tab{appearance:none;border:1px solid transparent;border-bottom:0;border-radius:10px 10px 0 0;padding:8px 16px;margin-bottom:-1px;background:#f2f7f8;color:#40585e;font:inherit;font-weight:700;cursor:pointer}
+.feedback-tab:hover{background:#e8f4f1}
+.feedback-tab.active{background:white;border-color:var(--line);color:var(--teal)}
+.feedback-tab-panel{display:flex;flex-direction:column;flex:1;min-height:0}
+.feedback-tab-panel[hidden]{display:none}
+.feedback-walk-panel .walk-embed-head{align-items:flex-start;flex:0 0 auto;margin-bottom:10px}
+.feedback-walk-panel .walk-embed-head h3{margin:0;font-size:18px}
+.feedback-walk-panel .walk-paths-body{flex:1;min-height:0}
 .feedback-qr-row{display:flex;align-items:center;gap:14px;flex:0 0 auto;padding:10px 14px;margin-bottom:10px;background:#f7fafb;border:1px solid var(--line);border-radius:12px}
 .feedback-qr-row img{display:block;width:128px;height:128px;object-fit:contain;background:white;border:1px solid var(--line);border-radius:8px}
 .feedback-qr-row strong{display:block;font-size:14px}
@@ -329,7 +339,6 @@ button.stat[aria-pressed="true"]{background:#e8f4f0;color:inherit;box-shadow:0 0
   <button id="showAllColumns" type="button">全部显示</button>
 </div>
 <div id="issues"></div>
-<button id="openWalkPaths" class="drawer-trigger walk-paths-trigger" type="button" aria-haspopup="dialog">行走路径</button>
 <button id="openTestFeedback" class="drawer-trigger test-feedback-trigger" type="button" aria-haspopup="dialog">测试反馈</button>
 <button id="openRobotInfo" class="drawer-trigger robot-info-trigger" type="button" aria-haspopup="dialog">机器狗信息</button>
 <button id="openNewIssue" class="drawer-trigger" type="button" aria-controls="newIssueDrawer" aria-expanded="false">＋ 新增问题</button>
@@ -456,7 +465,12 @@ button.stat[aria-pressed="true"]{background:#e8f4f0;color:inherit;box-shadow:0 0
         <button id="closeTestFeedback" class="icon-btn" type="button" aria-label="关闭">×</button>
       </div>
     </div>
-    <div class="feedback-qr-row">
+    <div class="feedback-tab-bar" role="tablist" aria-label="测试反馈视图">
+      <button id="feedbackTabRecords" class="feedback-tab active" type="button" role="tab" aria-selected="true">测试记录</button>
+      <button id="feedbackTabWalk" class="feedback-tab" type="button" role="tab" aria-selected="false">行走路径</button>
+    </div>
+    <div id="feedbackRecordsPanel" class="feedback-tab-panel feedback-records-panel" role="tabpanel" aria-labelledby="feedbackTabRecords">
+      <div class="feedback-qr-row">
       <img id="feedbackQrImage" src="test-feedback-qr.png" alt="测试反馈填写二维码">
       <div>
         <strong>扫码填写测试反馈</strong>
@@ -485,20 +499,14 @@ button.stat[aria-pressed="true"]{background:#e8f4f0;color:inherit;box-shadow:0 0
         <tbody id="feedbackBody"></tbody>
       </table>
     </div>
-  </div>
-</div>
+    </div>
 
-<div id="walkPathsModal" class="modal" hidden>
-  <div class="modal-card walk-paths-card" role="dialog" aria-modal="true" aria-labelledby="walkPathsHeading">
-    <div class="modal-head">
+    <div id="feedbackWalkPanel" class="feedback-tab-panel feedback-walk-panel" role="tabpanel" aria-labelledby="feedbackTabWalk" hidden>
+    <div class="modal-head walk-embed-head">
       <div>
-        <h2 id="walkPathsHeading">机器狗行走路径</h2>
+        <h3 id="walkPathsHeading">机器狗行走路径</h3>
         <p class="walk-paths-sub">按机器狗编号筛选，自动提取路线，并配准到深圳福田保税区/福民附近参考地图</p>
         <p id="walkPathsMessage" class="walk-paths-status" role="status"></p>
-      </div>
-      <div class="walk-paths-actions">
-        <button id="refreshWalkPaths" type="button">刷新</button>
-        <button id="closeWalkPaths" class="icon-btn" type="button" aria-label="关闭">×</button>
       </div>
     </div>
     <div class="walk-paths-toolbar">
@@ -529,6 +537,7 @@ button.stat[aria-pressed="true"]{background:#e8f4f0;color:inherit;box-shadow:0 0
         <div class="walk-side-head">路径图层 <span id="walkLayerCount"></span></div>
         <div id="walkLayerList" class="walk-layer-list"></div>
       </aside>
+    </div>
     </div>
   </div>
 </div>
@@ -700,6 +709,7 @@ const TEST_FEEDBACK_TABLE = 'test_feedback';
 const TEST_FEEDBACK_BUCKET = 'test-feedback-media';
 const TEST_FEEDBACK_LIMIT = 200;
 let feedbackLoading = false;
+let feedbackActiveTab = 'records';
 let walkFeedbackRows = [];
 let walkSignedByPath = new Map();
 let walkLoading = false;
@@ -1390,12 +1400,37 @@ function openTestFeedback() {
   closeRobotInfo(true);
   byId('testFeedbackModal').hidden = false;
   document.body.classList.add('modal-open');
+  setFeedbackTab('records');
   loadTestFeedback();
+}
+
+function setFeedbackTab(tab) {
+  const walk = tab === 'walk';
+  feedbackActiveTab = walk ? 'walk' : 'records';
+  byId('feedbackTabRecords').classList.toggle('active', !walk);
+  byId('feedbackTabWalk').classList.toggle('active', walk);
+  byId('feedbackTabRecords').setAttribute('aria-selected', String(!walk));
+  byId('feedbackTabWalk').setAttribute('aria-selected', String(walk));
+  byId('feedbackRecordsPanel').hidden = walk;
+  byId('feedbackWalkPanel').hidden = !walk;
+  if (walk) loadWalkPaths();
+  else resetWalkPathsView();
+}
+
+function resetWalkPathsView() {
+  if (walkCalibration) endWalkCalibration(false);
+  walkRenderToken++;
+  byId('walkLayers').replaceChildren();
+  byId('walkLayerList').replaceChildren();
+  byId('walkLayerCount').textContent = '';
+  byId('walkPathsMessage').textContent = '';
+  byId('walkCanvasEmpty').hidden = true;
 }
 
 function closeTestFeedback() {
   const modal = byId('testFeedbackModal');
   if (!modal) return;
+  resetWalkPathsView();
   modal.hidden = true;
   byId('feedbackBody').replaceChildren();
   byId('feedbackMessage').textContent = '';
@@ -2266,7 +2301,7 @@ async function loadWalkPaths() {
     } catch (calibrationError) {
       console.error('load route calibrations failed', calibrationError);
     }
-    if (byId('walkPathsModal').hidden) return;
+    if (byId('feedbackWalkPanel').hidden) return;
     const device = populateWalkDogOptions();
     if (!device) {
       byId('walkLayers').replaceChildren();
@@ -2278,14 +2313,14 @@ async function loadWalkPaths() {
     }
     renderWalkPaths().catch(error => {
       console.error(error);
-      if (byId('walkPathsModal').hidden) return;
+      if (byId('feedbackWalkPanel').hidden) return;
       byId('walkCanvasEmpty').hidden = false;
       byId('walkCanvasEmpty').textContent = '路线提取失败';
       byId('walkPathsMessage').textContent = '路线提取失败，请刷新重试。';
     });
   } catch (error) {
     console.error(error);
-    if (byId('walkPathsModal').hidden) return;
+    if (byId('feedbackWalkPanel').hidden) return;
     byId('walkLayers').replaceChildren();
     byId('walkLayerList').replaceChildren();
     byId('walkCanvasEmpty').hidden = false;
@@ -2294,32 +2329,6 @@ async function loadWalkPaths() {
   } finally {
     walkLoading = false;
   }
-}
-
-function openWalkPaths() {
-  closeEdit();
-  closeMediaModal();
-  closeNewIssueDrawer();
-  closeFilterDrawer();
-  closeTestFeedback();
-  closeRobotInfo(true);
-  byId('walkPathsModal').hidden = false;
-  document.body.classList.add('modal-open');
-  loadWalkPaths();
-}
-
-function closeWalkPaths() {
-  const modal = byId('walkPathsModal');
-  if (!modal) return;
-  if (walkCalibration) endWalkCalibration(false);
-  modal.hidden = true;
-  walkRenderToken++;
-  byId('walkLayers').replaceChildren();
-  byId('walkLayerList').replaceChildren();
-  byId('walkLayerCount').textContent = '';
-  byId('walkPathsMessage').textContent = '';
-  byId('walkCanvasEmpty').hidden = true;
-  document.body.classList.remove('modal-open');
 }
 
 async function openRobotInfo() {
@@ -2511,7 +2520,6 @@ function showAuth(message = '') {
   byId('editModal').hidden = true;
   closeRobotInfo(true);
   closeTestFeedback();
-  closeWalkPaths();
   document.body.classList.remove('modal-open');
 }
 
@@ -3239,13 +3247,8 @@ byId('closeMedia').onclick = closeMediaModal;
 byId('mediaModal').onclick = event => {
   if (event.target === event.currentTarget) closeMediaModal();
 };
-byId('openWalkPaths').onclick = openWalkPaths;
-byId('closeWalkPaths').onclick = closeWalkPaths;
-byId('refreshWalkPaths').onclick = () => {
-  if (walkCalibration) endWalkCalibration(false);
-  WALK_ROUTE_CACHE.clear();
-  loadWalkPaths();
-};
+byId('feedbackTabRecords').onclick = () => setFeedbackTab('records');
+byId('feedbackTabWalk').onclick = () => setFeedbackTab('walk');
 byId('walkDogFilter').onchange = () => {
   if (walkCalibration) endWalkCalibration(false);
   renderWalkPaths();
@@ -3264,12 +3267,17 @@ byId('walkCalibrationSave').onclick = saveWalkCalibration;
 byId('walkCalibrationRestore').onclick = restoreAutoWalkRoute;
 byId('walkCalibrationCancel').onclick = () => endWalkCalibration(true);
 byId('walkOpacity').oninput = updateWalkOpacity;
-byId('walkPathsModal').onclick = event => {
-  if (event.target === event.currentTarget) closeWalkPaths();
-};
 byId('openTestFeedback').onclick = openTestFeedback;
 byId('closeTestFeedback').onclick = closeTestFeedback;
-byId('refreshFeedback').onclick = () => loadTestFeedback();
+byId('refreshFeedback').onclick = () => {
+  if (feedbackActiveTab === 'walk') {
+    if (walkCalibration) endWalkCalibration(false);
+    WALK_ROUTE_CACHE.clear();
+    loadWalkPaths();
+  } else {
+    loadTestFeedback();
+  }
+};
 byId('testFeedbackModal').onclick = event => {
   if (event.target === event.currentTarget) closeTestFeedback();
 };
@@ -3296,8 +3304,7 @@ document.addEventListener('visibilitychange', () => {
 });
 document.addEventListener('keydown', event => {
   if (event.key !== 'Escape') return;
-  if (!byId('walkPathsModal').hidden) closeWalkPaths();
-  else if (!byId('testFeedbackModal').hidden) closeTestFeedback();
+  if (!byId('testFeedbackModal').hidden) closeTestFeedback();
   else if (!byId('robotInfoModal').hidden) closeRobotInfo();
   else if (!byId('editModal').hidden) closeEdit();
   else if (!byId('mediaModal').hidden) closeMediaModal();
