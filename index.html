@@ -28,6 +28,8 @@ body.drawer-open{overflow:hidden}
 .robot-info-trigger:hover{background:#20455a}
 .test-feedback-trigger{bottom:162px;background:#4e617d}
 .test-feedback-trigger:hover{background:#394a62}
+.walk-paths-trigger{bottom:224px;background:#3f6b57}
+.walk-paths-trigger:hover{background:#305443}
 body.drawer-open .drawer-trigger,body.modal-open .drawer-trigger{opacity:0;pointer-events:none}
 .drawer-left{left:0;right:auto;transform:translateX(-100%);box-shadow:12px 0 40px rgba(0,0,0,.2)}
 .drawer-left.open{transform:translateX(0)}
@@ -115,6 +117,42 @@ body.drawer-open .drawer-trigger,body.modal-open .drawer-trigger{opacity:0;point
 .feedback-media-thumb{display:block;width:70px;height:52px;object-fit:cover;border:1px solid var(--line);border-radius:6px;background:#eef3f4}
 .feedback-media-video{display:block;width:112px;height:76px;object-fit:cover;border:1px solid var(--line);border-radius:6px;background:#0b1b1f}
 .feedback-media-empty{color:#8a9da2}
+.walk-paths-card{width:min(1500px,calc(100vw - 36px));height:90vh;max-height:92vh;padding:20px;display:flex;flex-direction:column;overflow:hidden}
+.walk-paths-card .modal-head{align-items:flex-start;flex:0 0 auto;margin-bottom:12px}
+.walk-paths-sub{margin:4px 0 0;color:#536b72;font-size:13px}
+.walk-paths-status{min-height:1.2em;margin:6px 0 0;color:#536b72;font-size:12px}
+.walk-paths-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+.walk-paths-actions > button:not(.icon-btn){padding:7px 12px}
+.walk-paths-toolbar{display:flex;align-items:center;gap:18px;flex-wrap:wrap;flex:0 0 auto;padding:10px 14px;margin-bottom:12px;border:1px solid var(--line);border-radius:12px;background:#f7fafb}
+.walk-paths-toolbar label{display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:700;color:#40585e}
+.walk-paths-toolbar select{min-width:170px;padding:7px 10px;border:1px solid #c9d9dc;border-radius:8px;font:inherit;background:white;color:inherit}
+.walk-paths-toolbar input[type="range"]{width:150px;accent-color:var(--teal)}
+.walk-opacity-value{font-size:12px;color:#536b72;min-width:38px;font-variant-numeric:tabular-nums}
+.walk-paths-body{display:grid;grid-template-columns:minmax(0,1fr) minmax(260px,330px);gap:16px;flex:1;min-height:0}
+.walk-canvas-panel{display:flex;flex-direction:column;min-width:0;min-height:0}
+.walk-canvas-wrap{flex:1;min-height:260px;border:1px solid var(--line);border-radius:12px;background:white;overflow:hidden;position:relative;display:flex;align-items:center;justify-content:center}
+.walk-canvas{position:relative;width:min(100%,480px);max-height:100%;aspect-ratio:3/4;background:white;isolation:isolate;overflow:hidden;box-shadow:0 4px 18px rgba(9,40,45,.06)}
+.walk-layer{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;mix-blend-mode:multiply;pointer-events:none;user-select:none;background:transparent}
+.walk-empty{position:absolute;inset:0;display:grid;place-items:center;color:#7b8b90;font-size:14px;background:#fbfdfd;text-align:center;padding:20px}
+.walk-empty[hidden]{display:none}
+.walk-hint{margin:8px 0 0;color:#7b8b90;font-size:12px}
+.walk-side{min-height:0;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:12px;background:#fbfdfd;overflow:hidden}
+.walk-side-head{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line);font-weight:700;color:#40585e;font-size:13px}
+.walk-side-head span{color:#7b8b90;font-weight:500}
+.walk-layer-list{flex:1;min-height:0;overflow:auto;padding:8px;display:grid;gap:8px;align-content:start}
+.walk-layer-item{display:flex;gap:8px;align-items:flex-start;padding:7px;border:1px solid #e2ecee;border-radius:8px;background:white}
+.walk-layer-check{margin-top:4px;flex:0 0 auto;accent-color:var(--teal)}
+.walk-layer-thumb{width:44px;height:60px;object-fit:cover;border:1px solid var(--line);border-radius:5px;background:#eef3f4;flex:0 0 auto;display:block}
+.walk-layer-meta{min-width:0;flex:1;font-size:12px;color:#536b72;line-height:1.45}
+.walk-layer-meta strong{display:block;color:#1f3b42;font-size:12px;overflow-wrap:anywhere}
+.walk-layer-meta a{color:#1a6b62;text-decoration:none;white-space:nowrap}
+.walk-layer-meta a:hover{text-decoration:underline}
+.walk-layer-meta .walk-layer-meta-row{display:block}
+.walk-layer-empty{color:#7b8b90;font-size:12px;padding:8px}
+@media (max-width:980px){
+  .walk-paths-body{grid-template-columns:1fr;grid-template-rows:minmax(260px,1fr) 220px}
+  .walk-canvas{width:min(100%,360px)}
+}
 .media-issue-title{margin:4px 0 0;color:#536b72;font-size:13px;overflow-wrap:anywhere}
 .media-modal-actions{margin-top:14px}
 .media-hint{margin:8px 0 0;color:#536b72;font-size:12px}
@@ -278,6 +316,7 @@ button.stat[aria-pressed="true"]{background:#e8f4f0;color:inherit;box-shadow:0 0
   <button id="showAllColumns" type="button">全部显示</button>
 </div>
 <div id="issues"></div>
+<button id="openWalkPaths" class="drawer-trigger walk-paths-trigger" type="button" aria-haspopup="dialog">行走路径</button>
 <button id="openTestFeedback" class="drawer-trigger test-feedback-trigger" type="button" aria-haspopup="dialog">测试反馈</button>
 <button id="openRobotInfo" class="drawer-trigger robot-info-trigger" type="button" aria-haspopup="dialog">机器狗信息</button>
 <button id="openNewIssue" class="drawer-trigger" type="button" aria-controls="newIssueDrawer" aria-expanded="false">＋ 新增问题</button>
@@ -432,6 +471,40 @@ button.stat[aria-pressed="true"]{background:#e8f4f0;color:inherit;box-shadow:0 0
         </thead>
         <tbody id="feedbackBody"></tbody>
       </table>
+    </div>
+  </div>
+</div>
+
+<div id="walkPathsModal" class="modal" hidden>
+  <div class="modal-card walk-paths-card" role="dialog" aria-modal="true" aria-labelledby="walkPathsHeading">
+    <div class="modal-head">
+      <div>
+        <h2 id="walkPathsHeading">机器狗行走路径</h2>
+        <p class="walk-paths-sub">按机器狗编号筛选，将测试反馈中的测试路径截图拟合到同一视图</p>
+        <p id="walkPathsMessage" class="walk-paths-status" role="status"></p>
+      </div>
+      <div class="walk-paths-actions">
+        <button id="refreshWalkPaths" type="button">刷新</button>
+        <button id="closeWalkPaths" class="icon-btn" type="button" aria-label="关闭">×</button>
+      </div>
+    </div>
+    <div class="walk-paths-toolbar">
+      <label>机器狗编号 <select id="walkDogFilter"></select></label>
+      <label>叠合透明度 <input id="walkOpacity" type="range" min="10" max="100" value="65"></label>
+      <span id="walkOpacityValue" class="walk-opacity-value">65%</span>
+    </div>
+    <div class="walk-paths-body">
+      <section class="walk-canvas-panel">
+        <div class="walk-canvas-wrap">
+          <div id="walkLayers" class="walk-canvas"></div>
+          <div id="walkCanvasEmpty" class="walk-empty" hidden>暂无路径截图</div>
+        </div>
+        <p class="walk-hint">将同一编号的路径截图缩放叠合到同一画布，可在右侧勾选图层。地图比例尺一致时叠合效果最佳。</p>
+      </section>
+      <aside class="walk-side">
+        <div class="walk-side-head">路径截图 <span id="walkLayerCount"></span></div>
+        <div id="walkLayerList" class="walk-layer-list"></div>
+      </aside>
     </div>
   </div>
 </div>
@@ -603,6 +676,9 @@ const TEST_FEEDBACK_TABLE = 'test_feedback';
 const TEST_FEEDBACK_BUCKET = 'test-feedback-media';
 const TEST_FEEDBACK_LIMIT = 200;
 let feedbackLoading = false;
+let walkFeedbackRows = [];
+let walkSignedByPath = new Map();
+let walkLoading = false;
 let robotInfoData = robotInfoRows.map(normalizeRobotInfoRow);
 let robotInfoDraft = [];
 let robotInfoEditing = false;
@@ -1278,6 +1354,235 @@ function closeTestFeedback() {
   document.body.classList.remove('modal-open');
 }
 
+function walkDevices() {
+  const devices = [];
+  const add = name => {
+    const value = String(name || '').trim();
+    if (value && !devices.includes(value)) devices.push(value);
+  };
+  for (const row of robotInfoRows) add(row.name);
+  for (const row of walkFeedbackRows) add(row.device);
+  return devices;
+}
+
+function walkLayersForDevice(device) {
+  const selected = String(device || '');
+  const layers = [];
+  for (const row of walkFeedbackRows) {
+    if (String(row.device || '') !== selected) continue;
+    const media = feedbackMediaList(row.path_media);
+    media.forEach((item, index) => {
+      layers.push({
+        key: String(row.id) + ':' + item.path,
+        row,
+        media: item,
+        index,
+        count: media.length
+      });
+    });
+  }
+  return layers;
+}
+
+function updateWalkOpacity() {
+  const value = Number(byId('walkOpacity').value) || 65;
+  byId('walkOpacityValue').textContent = value + '%';
+  for (const image of byId('walkLayers').querySelectorAll('img')) image.style.opacity = String(value / 100);
+}
+
+function populateWalkDogOptions() {
+  const select = byId('walkDogFilter');
+  const previous = select.value;
+  const devices = walkDevices();
+  const counts = new Map();
+  for (const row of walkFeedbackRows) {
+    const count = feedbackMediaList(row.path_media).length;
+    if (!count || !row.device) continue;
+    counts.set(row.device, (counts.get(row.device) || 0) + count);
+  }
+  select.replaceChildren(...devices.map(device => {
+    const option = document.createElement('option');
+    option.value = device;
+    option.textContent = device + '（' + (counts.get(device) || 0) + ' 张）';
+    return option;
+  }));
+  if (!devices.length) {
+    const option = document.createElement('option');
+    option.value = '';
+    option.textContent = '暂无机器狗';
+    select.append(option);
+  }
+  const candidates = [...select.options].map(option => option.value);
+  if (candidates.includes(previous)) {
+    select.value = previous;
+  } else {
+    const firstWithData = devices.find(device => (counts.get(device) || 0) > 0);
+    select.value = firstWithData || devices[0] || '';
+  }
+  return select.value;
+}
+
+function renderWalkPaths() {
+  const device = byId('walkDogFilter').value;
+  const layers = walkLayersForDevice(device);
+  const layersEl = byId('walkLayers');
+  const listEl = byId('walkLayerList');
+  const emptyEl = byId('walkCanvasEmpty');
+  layersEl.replaceChildren();
+  listEl.replaceChildren();
+  const opacity = Number(byId('walkOpacity').value) / 100;
+  if (!layers.length) {
+    emptyEl.hidden = false;
+    emptyEl.textContent = device ? '该机器狗编号暂无路径截图' : '请选择机器狗编号';
+    byId('walkLayerCount').textContent = '';
+    byId('walkPathsMessage').textContent = device ? '当前机器狗编号暂无带路径截图的测试反馈。' : '暂无可筛选的机器狗编号。';
+    return;
+  }
+  emptyEl.hidden = true;
+  const maxIndex = layers.length - 1;
+  layers.forEach((layer, index) => {
+    const url = walkSignedByPath.get(layer.media.path);
+    if (url) {
+      const image = document.createElement('img');
+      image.className = 'walk-layer';
+      image.src = url;
+      image.alt = (layer.row.device || '机器狗') + ' ' + (layer.row.test_date || '') + ' 路径截图 ' + (layer.index + 1);
+      image.loading = 'eager';
+      image.decoding = 'async';
+      image.dataset.layerKey = layer.key;
+      image.style.opacity = String(opacity);
+      image.style.zIndex = String(maxIndex - index + 1);
+      layersEl.append(image);
+    }
+    const item = document.createElement('div');
+    item.className = 'walk-layer-item';
+    const checkbox = document.createElement('input');
+    checkbox.type = 'checkbox';
+    checkbox.className = 'walk-layer-check';
+    checkbox.checked = true;
+    checkbox.setAttribute('aria-label', '显示 ' + (layer.row.test_date || '') + ' 的路径截图');
+    checkbox.onchange = () => {
+      const target = layersEl.querySelector('[data-layer-key="' + CSS.escape(layer.key) + '"]');
+      if (target) target.style.display = checkbox.checked ? '' : 'none';
+    };
+    item.append(checkbox);
+    if (url) {
+      const thumb = document.createElement('img');
+      thumb.className = 'walk-layer-thumb';
+      thumb.src = url;
+      thumb.alt = '';
+      thumb.loading = 'lazy';
+      item.append(thumb);
+    }
+    const meta = document.createElement('div');
+    meta.className = 'walk-layer-meta';
+    const title = document.createElement('strong');
+    title.textContent = (layer.row.test_date || '未填写测试日期') + ' · 截图 ' + (layer.index + 1) + '/' + layer.count;
+    meta.append(title);
+    const submitter = document.createElement('span');
+    submitter.className = 'walk-layer-meta-row';
+    submitter.textContent = '提交人：' + (layer.row.submitter || '未知');
+    meta.append(submitter);
+    if (layer.row.testers) {
+      const testers = document.createElement('span');
+      testers.className = 'walk-layer-meta-row';
+      testers.textContent = '测试人员：' + layer.row.testers;
+      meta.append(testers);
+    }
+    if (url) {
+      const link = document.createElement('a');
+      link.href = url;
+      link.target = '_blank';
+      link.rel = 'noopener';
+      link.textContent = '查看原图';
+      meta.append(link);
+    } else {
+      meta.append(node('span', '文件暂时无法读取', 'walk-layer-empty'));
+    }
+    item.append(meta);
+    listEl.append(item);
+  });
+  byId('walkLayerCount').textContent = layers.length + ' 张';
+  const records = new Set(layers.map(layer => layer.row.id)).size;
+  byId('walkPathsMessage').textContent = device + '：' + records + ' 条测试记录，共 ' + layers.length + ' 张路径截图。';
+}
+
+async function loadWalkPaths() {
+  if (walkLoading) return;
+  walkLoading = true;
+  byId('walkPathsMessage').textContent = '正在读取测试路径…';
+  try {
+    const { data, error } = await sb
+      .from(TEST_FEEDBACK_TABLE)
+      .select('id,device,submitter,testers,test_date,created_at,path_media')
+      .order('created_at', { ascending: false })
+      .limit(TEST_FEEDBACK_LIMIT);
+    if (error) throw error;
+    walkFeedbackRows = data || [];
+    const paths = [...new Set(walkFeedbackRows
+      .flatMap(row => feedbackMediaList(row.path_media))
+      .map(item => item.path))];
+    walkSignedByPath = new Map();
+    if (paths.length) {
+      const { data: signed, error: signError } = await sb.storage
+        .from(TEST_FEEDBACK_BUCKET)
+        .createSignedUrls(paths, 3600);
+      if (signError) {
+        console.error(signError);
+      } else {
+        for (const item of signed || []) {
+          if (item && item.signedUrl) walkSignedByPath.set(item.path, item.signedUrl);
+        }
+      }
+    }
+    if (byId('walkPathsModal').hidden) return;
+    const device = populateWalkDogOptions();
+    if (!device) {
+      byId('walkLayers').replaceChildren();
+      byId('walkLayerList').replaceChildren();
+      byId('walkCanvasEmpty').hidden = false;
+      byId('walkCanvasEmpty').textContent = '暂无带路径截图的测试反馈';
+      byId('walkPathsMessage').textContent = '暂无带路径截图的测试反馈。';
+      return;
+    }
+    renderWalkPaths();
+  } catch (error) {
+    console.error(error);
+    if (byId('walkPathsModal').hidden) return;
+    byId('walkLayers').replaceChildren();
+    byId('walkLayerList').replaceChildren();
+    byId('walkCanvasEmpty').hidden = false;
+    byId('walkCanvasEmpty').textContent = '读取路径截图失败';
+    byId('walkPathsMessage').textContent = '读取测试路径失败，请检查登录状态或网络。';
+  } finally {
+    walkLoading = false;
+  }
+}
+
+function openWalkPaths() {
+  closeEdit();
+  closeMediaModal();
+  closeNewIssueDrawer();
+  closeFilterDrawer();
+  closeTestFeedback();
+  closeRobotInfo(true);
+  byId('walkPathsModal').hidden = false;
+  document.body.classList.add('modal-open');
+  loadWalkPaths();
+}
+
+function closeWalkPaths() {
+  const modal = byId('walkPathsModal');
+  if (!modal) return;
+  modal.hidden = true;
+  byId('walkLayers').replaceChildren();
+  byId('walkLayerList').replaceChildren();
+  byId('walkLayerCount').textContent = '';
+  byId('walkPathsMessage').textContent = '';
+  byId('walkCanvasEmpty').hidden = true;
+  document.body.classList.remove('modal-open');
+}
+
 async function openRobotInfo() {
   closeEdit();
   closeMediaModal();
@@ -1467,6 +1772,7 @@ function showAuth(message = '') {
   byId('editModal').hidden = true;
   closeRobotInfo(true);
   closeTestFeedback();
+  closeWalkPaths();
   document.body.classList.remove('modal-open');
 }
 
@@ -2194,6 +2500,14 @@ byId('closeMedia').onclick = closeMediaModal;
 byId('mediaModal').onclick = event => {
   if (event.target === event.currentTarget) closeMediaModal();
 };
+byId('openWalkPaths').onclick = openWalkPaths;
+byId('closeWalkPaths').onclick = closeWalkPaths;
+byId('refreshWalkPaths').onclick = () => loadWalkPaths();
+byId('walkDogFilter').onchange = renderWalkPaths;
+byId('walkOpacity').oninput = updateWalkOpacity;
+byId('walkPathsModal').onclick = event => {
+  if (event.target === event.currentTarget) closeWalkPaths();
+};
 byId('openTestFeedback').onclick = openTestFeedback;
 byId('closeTestFeedback').onclick = closeTestFeedback;
 byId('refreshFeedback').onclick = () => loadTestFeedback();
@@ -2223,7 +2537,8 @@ document.addEventListener('visibilitychange', () => {
 });
 document.addEventListener('keydown', event => {
   if (event.key !== 'Escape') return;
-  if (!byId('testFeedbackModal').hidden) closeTestFeedback();
+  if (!byId('walkPathsModal').hidden) closeWalkPaths();
+  else if (!byId('testFeedbackModal').hidden) closeTestFeedback();
   else if (!byId('robotInfoModal').hidden) closeRobotInfo();
   else if (!byId('editModal').hidden) closeEdit();
   else if (!byId('mediaModal').hidden) closeMediaModal();
