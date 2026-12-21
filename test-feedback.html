@@ -1,0 +1,554 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>测试反馈 · 机器狗</title>
+<style>
+:root{font:15px/1.6 "Inter","Microsoft YaHei",sans-serif;color:#142938;background:#eff4f5;--teal:#12645b;--line:#dce7e8;--danger:#c83d42}
+*{box-sizing:border-box}
+body{margin:0}
+header{background:#102e34;color:white;padding:16px max(5vw,20px);display:flex;justify-content:space-between;align-items:center;gap:12px}
+header strong{letter-spacing:.08em}
+.header-right{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:flex-end;font-size:13px;color:#b9d1d1}
+.header-right a{color:#d8ecec;text-decoration:none}
+.header-right a:hover{text-decoration:underline}
+.header-right button{background:transparent;color:white;border:1px solid #4c6d70;border-radius:8px;padding:4px 10px;font:inherit;cursor:pointer}
+.header-right button:hover{background:#1b4a50}
+.header-right button[hidden]{display:none}
+main{width:min(760px,92%);margin:30px auto 60px}
+[hidden]{display:none !important}
+.card{background:white;border:1px solid var(--line);border-radius:16px;padding:24px;box-shadow:0 10px 30px rgba(9,40,45,.06)}
+h1{margin:0;font-size:clamp(30px,6vw,42px);line-height:1.15;letter-spacing:-.03em}
+.muted{color:#50686d;margin:9px 0 22px}
+.auth-card{width:min(460px,100%);margin:30px auto}
+.auth-card h1{font-size:30px}
+.auth-card form{display:grid;gap:14px;margin:18px 0 0}
+label.field{display:block;margin:18px 0 0}
+label.field:first-child{margin-top:0}
+.field-title{display:block;font-weight:700;font-size:14px}
+.req{color:var(--danger)}
+label.field input,label.field select,label.field textarea{display:block;width:100%;margin-top:6px;padding:10px 12px;border:1px solid #c9d9dc;border-radius:8px;font:inherit;background:white;color:inherit}
+label.field input:focus-visible,label.field select:focus-visible,label.field textarea:focus-visible,.upload-drop:focus-visible,.primary:focus-visible{outline:2px solid #20847a;outline-offset:2px}
+label.field textarea{min-height:96px;resize:vertical}
+.primary{display:block;width:min(320px,100%);margin:28px auto 0;padding:11px 16px;border:0;border-radius:8px;background:var(--teal);color:white;font:inherit;font-weight:700;cursor:pointer}
+.primary:hover{background:#0d5149}
+.primary:disabled{opacity:.65;cursor:wait}
+.status{min-height:1.4em;margin:12px 0 0;color:#536b72;font-size:13px}
+.status.error{color:#b23a3a}
+.upload-card{border:1px solid #c9d9dc;border-radius:10px;padding:10px;margin-top:6px;background:white}
+.upload-drop{border:1px dashed #c9d9dc;border-radius:8px;min-height:112px;display:grid;place-items:center;color:#7b8b90;text-align:center;cursor:pointer;background:#f7fafb;padding:16px}
+.upload-drop.dragover{background:#e8f4f1;border-color:#20847a;color:#155d51}
+.upload-add{position:relative;display:block;text-align:center;margin-top:10px;color:#142938;cursor:pointer;font-weight:600}
+.upload-add input{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
+.upload-preview{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;margin-top:10px}
+.upload-preview:empty{display:none}
+.upload-item{position:relative;aspect-ratio:4/3;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:#eef3f4}
+.upload-item img,.upload-item video{display:block;width:100%;height:100%;object-fit:cover}
+.upload-remove{position:absolute;top:4px;right:4px;width:22px;height:22px;border:0;border-radius:50%;background:rgba(8,24,30,.8);color:white;font-size:15px;line-height:1;padding:0;cursor:pointer}
+.upload-remove:hover{background:#b23a3a}
+.distance-wrap{position:relative;display:flex;align-items:center;margin-top:6px}
+.distance-wrap input{margin-top:0;padding-right:56px}
+.distance-unit{position:absolute;right:12px;color:#536b72;font-size:13px}
+.form-card{max-width:760px;margin:0 auto}
+.form-card .page-title{text-align:center;margin:0 0 18px}
+.form-card .page-title h1{font-size:clamp(30px,6vw,42px)}
+.form-card .page-title p{margin:6px 0 0;color:#536b72;font-size:13px}
+.form-footer-note{color:#7b8b90;font-size:12px;margin:16px 0 0;text-align:center}
+.success-card{width:min(620px,100%);margin:40px auto;text-align:center}
+.success-card h1{font-size:32px}
+.success-card p{color:#50686d}
+.login-head{text-align:left}
+.login-head p{margin:8px 0 0;color:#50686d}
+@media (max-width:640px){
+  .card{padding:18px;border-radius:12px}
+  header{align-items:flex-start;flex-direction:column}
+  .header-right{justify-content:flex-start}
+}
+</style>
+</head>
+<body>
+<header>
+  <strong>机器狗 · 测试反馈</strong>
+  <div class="header-right">
+    <span id="userName"></span>
+    <a href="./">问题汇总</a>
+    <button id="logoutBtn" type="button" hidden>退出</button>
+  </div>
+</header>
+<main>
+  <section id="loadingScreen" class="card auth-card">
+    <h1>测试反馈</h1>
+    <p class="muted">正在检查登录状态…</p>
+  </section>
+
+  <section id="authScreen" class="card auth-card" hidden>
+    <h1>账号登录</h1>
+    <p class="muted">请先登录网站账号，再填写测试反馈。提交人将自动记录为当前登录用户。</p>
+    <form id="authForm">
+      <label class="field"><span class="field-title">用户名</span><input id="authEmail" type="text" required autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="请输入用户名"></label>
+      <label class="field"><span class="field-title">密码</span><input id="authPassword" type="password" required minlength="6" autocomplete="current-password"></label>
+      <button type="submit" class="primary">登录</button>
+    </form>
+    <p id="authMessage" class="status" role="status"></p>
+  </section>
+
+  <section id="formScreen" hidden>
+    <div class="card form-card">
+      <div class="page-title">
+        <h1>测试反馈</h1>
+        <p>带 <span class="req">*</span> 为必填项。提交时间自动记录。</p>
+      </div>
+      <p class="muted" style="margin:0 0 14px">提交人：<strong id="submitterName"></strong>（当前登录用户，自动记录）</p>
+      <form id="feedbackForm">
+        <label class="field"><span class="field-title"><span class="req">*</span> 机器狗编号</span>
+          <select id="device" name="device" required>
+            <option value="">请选择选项</option>
+            <option>1号狗</option>
+            <option>2号狗（港中文106）</option>
+            <option>3号狗</option>
+            <option>4号狗（华商）</option>
+            <option>5号狗（高尔夫）</option>
+            <option>6号狗（atec）</option>
+            <option>7号狗（港科广）</option>
+            <option>8号狗（港科广）</option>
+            <option>防水狗</option>
+            <option>9号狗</option>
+            <option>10号狗</option>
+          </select>
+        </label>
+
+        <label class="field"><span class="field-title"><span class="req">*</span> 测试人员</span>
+          <input id="testers" name="testers" list="testerOptions" required placeholder="请选择或输入测试人员">
+          <datalist id="testerOptions">
+            <option>张艺馨</option><option>张仕林</option><option>张李平</option><option>罗昊</option>
+            <option>admin</option><option>luohao</option><option>taotao</option><option>zhanglingwei</option>
+            <option>zhaojie</option><option>lishuang</option><option>chengtaoyu</option><option>yuzhi</option>
+            <option>huangchunmiao</option><option>luoweijun</option><option>tanjunhao</option><option>zhangliping</option>
+            <option>zhangshilin</option><option>zhouruichen</option><option>denghongjie</option><option>linhaoxin</option>
+            <option>huangrong</option><option>zhaihaochuan</option><option>liwanlei</option>
+          </datalist>
+        </label>
+
+        <label class="field"><span class="field-title"><span class="req">*</span> 测试日期</span>
+          <input id="testDate" name="testDate" type="date" required>
+        </label>
+
+        <label class="field"><span class="field-title"><span class="req">*</span> 测试距离</span>
+          <div class="distance-wrap">
+            <input id="distance" name="distance" type="number" min="0" step="0.01" required placeholder="请输入内容">
+            <span class="distance-unit">公里</span>
+          </div>
+        </label>
+
+        <div class="field">
+          <span class="field-title"><span class="req">*</span> 测试路径截图</span>
+          <div class="upload-card" data-kind="path">
+            <div class="upload-drop" tabindex="0" role="button" aria-label="上传测试路径截图">粘贴或拖拽至这里上传</div>
+            <label class="upload-add">＋ 添加本地文件<input type="file" accept="image/*" multiple></label>
+            <div class="upload-preview" id="pathPreview"></div>
+          </div>
+        </div>
+
+        <label class="field"><span class="field-title"><span class="req">*</span> 是否需要维修</span>
+          <select id="needRepair" name="needRepair" required>
+            <option value="">请选择选项</option>
+            <option value="否">否</option>
+            <option value="是">是</option>
+          </select>
+        </label>
+
+        <div id="repairSection" hidden>
+          <label class="field"><span class="field-title"><span class="req">*</span> 需要维修的具体内容</span>
+            <textarea id="repairDetails" name="repairDetails" maxlength="2000" placeholder="请输入具体维修内容"></textarea>
+          </label>
+          <div class="field">
+            <span class="field-title"><span class="req">*</span> 需要维修的截图</span>
+            <div class="upload-card" data-kind="repair">
+              <div class="upload-drop" tabindex="0" role="button" aria-label="上传维修截图">粘贴或拖拽至这里上传</div>
+              <label class="upload-add">＋ 添加本地文件<input type="file" accept="image/*" multiple></label>
+              <div class="upload-preview" id="repairPreview"></div>
+            </div>
+          </div>
+        </div>
+
+        <label class="field"><span class="field-title">防水测试内容</span>
+          <input id="waterproofContent" name="waterproofContent" list="waterproofOptions" placeholder="例如：喷淋、浸泡">
+          <datalist id="waterproofOptions"><option>喷淋</option><option>浸泡</option></datalist>
+        </label>
+
+        <div class="field">
+          <span class="field-title">防水测试视频</span>
+          <div class="upload-card" data-kind="waterproof">
+            <div class="upload-drop" tabindex="0" role="button" aria-label="上传防水测试视频">粘贴或拖拽至这里上传</div>
+            <label class="upload-add">＋ 添加本地文件<input type="file" accept="video/*" multiple></label>
+            <div class="upload-preview" id="waterproofPreview"></div>
+          </div>
+        </div>
+
+        <button type="submit" id="submitFeedback" class="primary">提交</button>
+        <p id="formMessage" class="status" role="status"></p>
+      </form>
+      <p class="form-footer-note">测试路径、维修截图支持图片，防水测试支持视频。单个文件最大 50 MB。</p>
+    </div>
+  </section>
+
+  <section id="successScreen" class="card success-card" hidden>
+    <h1>提交成功</h1>
+    <p id="successMessage">已记录本次测试反馈。</p>
+    <button id="newResponse" type="button" class="primary">再填一份</button>
+  </section>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const SUPABASE_URL = 'https://szsqexlajezblltfcsep.supabase.co';
+const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InN6c3FleGxhamV6YmxsdGZjc2VwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTcyMzQzODIsImV4cCI6MjExMjgxMDM4Mn0.NY5I05o7MCu2e6VoxHgPOCaOentgcdXDKeP_NFe7Mos';
+const USERNAME_EMAIL_MAP = {
+  admin: 'codex-test@example.com',
+  luohao: 'user01@example.com',
+  taotao: 'user02@example.com',
+  zhanglingwei: 'user03@example.com',
+  zhaojie: 'user04@example.com',
+  lishuang: 'user05@example.com',
+  chengtaoyu: 'user06@example.com',
+  yuzhi: 'user07@example.com',
+  huangchunmiao: 'user08@example.com',
+  luoweijun: 'user09@example.com',
+  tanjunhao: 'user10@example.com',
+  zhangliping: 'user11@example.com',
+  zhangshilin: 'user12@example.com',
+  zhouruichen: 'user13@example.com',
+  denghongjie: 'user14@example.com',
+  linhaoxin: 'user15@example.com',
+  huangrong: 'user16@example.com',
+  zhaihaochuan: 'user17@example.com',
+  liwanlei: 'user18@example.com'
+};
+const TEST_FEEDBACK_BUCKET = 'test-feedback-media';
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+const byId = id => document.getElementById(id);
+const MAX_FILE_SIZE = 50 * 1024 * 1024;
+const MAX_FILES = { path: 10, repair: 10, waterproof: 5 };
+const uploads = { path: [], repair: [], waterproof: [] };
+let currentSession = null;
+let submitting = false;
+let activeUploadKind = null;
+
+function usernameToEmail(value) {
+  const name = String(value || '').trim();
+  if (!name) return '';
+  if (name.includes('@')) return name;
+  return USERNAME_EMAIL_MAP[name.toLowerCase()] || '';
+}
+
+function emailToUsername(email) {
+  const normalized = String(email || '').toLowerCase();
+  const match = Object.entries(USERNAME_EMAIL_MAP).find(([, accountEmail]) => accountEmail.toLowerCase() === normalized);
+  return match ? match[0] : String(email || '').split('@')[0];
+}
+
+function showScreen(id) {
+  for (const name of ['loadingScreen','authScreen','formScreen','successScreen']) {
+    byId(name).hidden = name !== id;
+  }
+}
+
+function setMessage(text, error = false) {
+  const message = byId('formMessage');
+  message.textContent = text;
+  message.classList.toggle('error', Boolean(error));
+}
+
+function setAuthMessage(text) {
+  byId('authMessage').textContent = text;
+}
+
+function applySession(session) {
+  currentSession = session;
+  const email = String(session?.user?.email || '').toLowerCase();
+  const username = email ? emailToUsername(email) : '';
+  byId('userName').textContent = username;
+  byId('submitterName').textContent = username;
+  byId('logoutBtn').hidden = !session;
+  if (session) {
+    if (byId('successScreen').hidden) showScreen('formScreen');
+  } else {
+    showScreen('authScreen');
+  }
+}
+
+byId('authForm').onsubmit = async event => {
+  event.preventDefault();
+  const username = byId('authEmail').value.trim();
+  const email = usernameToEmail(username);
+  const password = byId('authPassword').value;
+  if (!email) {
+    setAuthMessage('登录失败：用户名或密码不正确。');
+    return;
+  }
+  setAuthMessage('登录中…');
+  const { data, error } = await sb.auth.signInWithPassword({ email, password });
+  if (error) {
+    const message = /invalid login credentials/i.test(error.message || '')
+      ? '用户名或密码不正确。'
+      : (error.message || '请检查用户名和密码');
+    setAuthMessage('登录失败：' + message);
+    return;
+  }
+  byId('authPassword').value = '';
+  setAuthMessage('');
+  applySession(data.session);
+};
+
+byId('logoutBtn').onclick = async () => {
+  byId('logoutBtn').disabled = true;
+  try {
+    await sb.auth.signOut();
+    applySession(null);
+  } finally {
+    byId('logoutBtn').disabled = false;
+  }
+};
+
+function acceptForKind(file, kind) {
+  const prefix = kind === 'waterproof' ? 'video/' : 'image/';
+  if (file.type) return file.type.startsWith(prefix);
+  const name = String(file.name || '').toLowerCase();
+  return kind === 'waterproof'
+    ? /\.(mp4|mov|webm|m4v|avi)$/i.test(name)
+    : /\.(png|jpe?g|webp|gif|bmp)$/i.test(name);
+}
+
+function addFiles(kind, fileList) {
+  const files = [...(fileList || [])];
+  if (!files.length) return;
+  const accepted = [];
+  for (const file of files) {
+    if (!acceptForKind(file, kind)) {
+      const label = kind === 'waterproof' ? '视频' : '图片';
+      setMessage('请选择' + label + '文件：' + file.name, true);
+      continue;
+    }
+    if (file.size > MAX_FILE_SIZE) {
+      setMessage('单个文件不能超过 50 MB：' + file.name, true);
+      continue;
+    }
+    if (uploads[kind].length + accepted.length >= MAX_FILES[kind]) {
+      setMessage('最多上传 ' + MAX_FILES[kind] + ' 个文件。', true);
+      break;
+    }
+    accepted.push(file);
+  }
+  for (const file of accepted) {
+    uploads[kind].push({ file, url: URL.createObjectURL(file) });
+  }
+  renderUploads(kind);
+  if (accepted.length) setMessage('');
+}
+
+function renderUploads(kind) {
+  const preview = byId(kind + 'Preview');
+  preview.replaceChildren(...uploads[kind].map((item, index) => {
+    const wrap = document.createElement('div');
+    wrap.className = 'upload-item';
+    const media = document.createElement(item.file.type.startsWith('video/') ? 'video' : 'img');
+    media.src = item.url;
+    if (media.tagName === 'VIDEO') {
+      media.controls = true;
+      media.preload = 'metadata';
+      media.playsInline = true;
+    } else {
+      media.alt = item.file.name || '图片';
+    }
+    media.title = item.file.name || '';
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'upload-remove';
+    remove.setAttribute('aria-label', '删除 ' + (item.file.name || '文件'));
+    remove.textContent = '×';
+    remove.onclick = () => {
+      URL.revokeObjectURL(item.url);
+      uploads[kind].splice(index, 1);
+      renderUploads(kind);
+    };
+    wrap.append(media, remove);
+    return wrap;
+  }));
+}
+
+document.querySelectorAll('.upload-card').forEach(card => {
+  const kind = card.dataset.kind;
+  const input = card.querySelector('input[type="file"]');
+  const drop = card.querySelector('.upload-drop');
+  input.addEventListener('change', () => {
+    addFiles(kind, input.files);
+    input.value = '';
+  });
+  drop.addEventListener('click', () => input.click());
+  drop.addEventListener('keydown', event => {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      input.click();
+    }
+  });
+  drop.addEventListener('dragover', event => {
+    event.preventDefault();
+    drop.classList.add('dragover');
+  });
+  drop.addEventListener('dragleave', () => drop.classList.remove('dragover'));
+  drop.addEventListener('drop', event => {
+    event.preventDefault();
+    drop.classList.remove('dragover');
+    addFiles(kind, event.dataTransfer.files);
+  });
+  card.addEventListener('pointerdown', () => { activeUploadKind = kind; });
+  card.addEventListener('focusin', () => { activeUploadKind = kind; });
+});
+
+document.addEventListener('focusin', event => {
+  if (!event.target.closest || !event.target.closest('.upload-card')) activeUploadKind = null;
+});
+
+document.addEventListener('paste', event => {
+  const files = [...(event.clipboardData?.files || [])];
+  if (!activeUploadKind || !files.length) return;
+  event.preventDefault();
+  addFiles(activeUploadKind, files);
+});
+
+function updateRepairSection() {
+  const visible = byId('needRepair').value === '是';
+  byId('repairSection').hidden = !visible;
+  byId('repairDetails').required = visible;
+}
+
+byId('needRepair').addEventListener('change', updateRepairSection);
+
+function revokeUploads() {
+  for (const kind of Object.keys(uploads)) {
+    for (const item of uploads[kind]) URL.revokeObjectURL(item.url);
+    uploads[kind] = [];
+    renderUploads(kind);
+  }
+}
+
+async function uploadMedia(kind, feedbackId) {
+  const result = [];
+  for (const item of uploads[kind]) {
+    const match = item.file.name.match(/\.[^.]+$/);
+    const ext = match ? match[0].toLowerCase().replace(/[^a-z0-9.]/g, '') : '';
+    const path = 'submissions/' + feedbackId + '/' + kind + '/' + crypto.randomUUID() + ext;
+    const { error } = await sb.storage.from(TEST_FEEDBACK_BUCKET).upload(path, item.file, {
+      contentType: item.file.type,
+      upsert: false
+    });
+    if (error) throw error;
+    result.push({ path, name: item.file.name, type: item.file.type, size: item.file.size });
+  }
+  return result;
+}
+
+byId('feedbackForm').onsubmit = async event => {
+  event.preventDefault();
+  if (submitting) return;
+  const message = byId('formMessage');
+  message.classList.remove('error');
+  const device = byId('device').value;
+  const testers = byId('testers').value.trim();
+  const testDate = byId('testDate').value;
+  const distanceText = byId('distance').value.trim();
+  const needRepair = byId('needRepair').value;
+  const repairDetails = byId('repairDetails').value.trim();
+  const waterproofContent = byId('waterproofContent').value.trim();
+  const distance = Number(distanceText);
+
+  if (!device || !testers || !testDate || !distanceText || !needRepair) {
+    setMessage('请填写所有带 * 的必填项。', true);
+    return;
+  }
+  if (!Number.isFinite(distance) || distance < 0) {
+    setMessage('测试距离需要填写不小于 0 的数字。', true);
+    return;
+  }
+  if (!uploads.path.length) {
+    setMessage('请至少上传一张测试路径截图。', true);
+    return;
+  }
+  if (needRepair === '是') {
+    if (!repairDetails) {
+      setMessage('请填写需要维修的具体内容。', true);
+      byId('repairDetails').focus();
+      return;
+    }
+    if (!uploads.repair.length) {
+      setMessage('请至少上传一张需要维修的截图。', true);
+      return;
+    }
+  }
+  if (!currentSession?.user) {
+    setMessage('登录状态已失效，请重新登录。', true);
+    return;
+  }
+
+  submitting = true;
+  const submitButton = byId('submitFeedback');
+  submitButton.disabled = true;
+  submitButton.textContent = '提交中…';
+  setMessage('正在上传文件并提交…');
+
+  try {
+    const feedbackId = crypto.randomUUID();
+    const pathMedia = await uploadMedia('path', feedbackId);
+    const repairMedia = needRepair === '是' ? await uploadMedia('repair', feedbackId) : [];
+    const waterproofMedia = await uploadMedia('waterproof', feedbackId);
+    const submitter = emailToUsername(currentSession.user.email);
+    const { error } = await sb.from('test_feedback').insert({
+      id: feedbackId,
+      device,
+      submitter,
+      testers,
+      test_date: testDate,
+      distance,
+      path_media: pathMedia,
+      need_repair: needRepair,
+      repair_details: needRepair === '是' ? repairDetails : null,
+      repair_media: repairMedia,
+      waterproof_content: waterproofContent || null,
+      waterproof_media: waterproofMedia
+    });
+    if (error) throw error;
+    byId('successMessage').textContent = '提交人：' + submitter + '。提交时间已由系统自动记录。';
+    setMessage('');
+    showScreen('successScreen');
+  } catch (error) {
+    console.error(error);
+    setMessage('提交失败：' + (error.message || '请检查登录状态或网络。'), true);
+  } finally {
+    submitting = false;
+    submitButton.disabled = false;
+    submitButton.textContent = '提交';
+  }
+};
+
+byId('newResponse').onclick = () => {
+  byId('feedbackForm').reset();
+  revokeUploads();
+  updateRepairSection();
+  setMessage('');
+  showScreen('formScreen');
+};
+
+async function boot() {
+  const { data: { session } } = await sb.auth.getSession();
+  applySession(session);
+  sb.auth.onAuthStateChange((event, session) => {
+    if (event === 'INITIAL_SESSION' || event === 'TOKEN_REFRESHED') return;
+    if (event === 'SIGNED_IN' || event === 'SIGNED_OUT') applySession(session);
+  });
+}
+
+boot();
+</script>
+</body>
+</html>
