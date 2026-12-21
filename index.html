@@ -132,9 +132,19 @@ body.drawer-open .drawer-trigger,body.modal-open .drawer-trigger{opacity:0;point
 .walk-canvas-panel{display:flex;flex-direction:column;min-width:0;min-height:0}
 .walk-canvas-wrap{flex:1;min-height:260px;border:1px solid var(--line);border-radius:12px;background:white;overflow:hidden;position:relative;display:flex;align-items:center;justify-content:center}
 .walk-canvas{position:relative;width:min(100%,720px);max-height:100%;aspect-ratio:4/3;background:#fff url('futian-map.jpg') center/cover no-repeat;isolation:isolate;overflow:hidden;box-shadow:0 4px 18px rgba(9,40,45,.06)}
+.walk-calibration-bar{align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:8px 10px;margin:0 0 10px;border:1px solid #d6a313;border-radius:10px;background:#fff8e6;color:#513b0b;font-size:12px}
+.walk-calibration-bar[hidden]{display:none}
+.walk-calibration-title{font-weight:700}
+.walk-calibration-actions{display:flex;gap:6px;flex-wrap:wrap}
+.walk-calibration-actions button{padding:5px 9px;font-size:12px}
+.walk-calibration-actions .walk-calibration-save{background:#bd852d;border-color:#a87723;color:white}
+.walk-calibration-actions button:disabled{opacity:.45;cursor:not-allowed}
+.walk-calibrate-btn{margin-top:5px;padding:3px 8px;font-size:11px;background:#f0b34c;border-color:#d79a33;color:#1f2f2f}
+.walk-calibration-canvas{pointer-events:auto;cursor:crosshair;touch-action:none;box-shadow:inset 0 0 0 2px rgba(210,150,30,.55)}
 .walk-map-credit{position:absolute;right:10px;bottom:8px;padding:2px 7px;border-radius:5px;background:rgba(255,255,255,.86);color:#5b7075;font-size:10px;line-height:1.4;pointer-events:none;z-index:2}
 .walk-layer{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;mix-blend-mode:multiply;pointer-events:none;user-select:none;background:transparent}
 .walk-route-layer{mix-blend-mode:normal}
+.walk-canvas .walk-calibration-canvas{pointer-events:auto;cursor:crosshair;touch-action:none}
 .walk-empty{position:absolute;inset:0;display:grid;place-items:center;color:#7b8b90;font-size:14px;background:#fbfdfd;text-align:center;padding:20px}
 .walk-empty[hidden]{display:none}
 .walk-hint{margin:8px 0 0;color:#7b8b90;font-size:12px}
@@ -498,6 +508,16 @@ button.stat[aria-pressed="true"]{background:#e8f4f0;color:inherit;box-shadow:0 0
     </div>
     <div class="walk-paths-body">
       <section class="walk-canvas-panel">
+        <div id="walkCalibrationBar" class="walk-calibration-bar" hidden>
+          <div class="walk-calibration-title">人工校准 <span id="walkCalibrationLabel"></span></div>
+          <div class="walk-calibration-actions">
+            <button id="walkCalibrationUndo" type="button">撤销一笔</button>
+            <button id="walkCalibrationClear" type="button">清空</button>
+            <button id="walkCalibrationRestore" type="button">恢复自动路线</button>
+            <button id="walkCalibrationSave" type="button" class="walk-calibration-save">保存</button>
+            <button id="walkCalibrationCancel" type="button">退出</button>
+          </div>
+        </div>
         <div class="walk-canvas-wrap">
           <div id="walkLayers" class="walk-canvas"></div>
           <div id="walkCanvasEmpty" class="walk-empty" hidden>暂无路径截图</div>
@@ -684,6 +704,9 @@ let walkFeedbackRows = [];
 let walkSignedByPath = new Map();
 let walkLoading = false;
 let walkRenderToken = 0;
+let walkCalibrations = new Map();
+let walkCalibration = null;
+const WALK_CALIBRATION_TABLE = 'walk_route_calibrations';
 const WALK_ROUTE_CACHE = new Map();
 const WALK_ROUTE_CANVAS_W = 960;
 const WALK_ROUTE_CANVAS_H = 720;
@@ -1739,10 +1762,223 @@ function walkRouteMapTransformFor(layer, result) {
   return { k, tx: refCenterX - k * routeCenterX, ty: refCenterY - k * routeCenterY, estimated: true };
 }
 
+function walkMediaKey(media) {
+  const name = media && media.name != null ? String(media.name) : '';
+  const size = media && media.size != null ? String(media.size) : '';
+  return name + '|' + size;
+}
+
+function walkCloneManualStrokes(strokes) {
+  if (!Array.isArray(strokes)) return [];
+  return strokes
+    .filter(stroke => Array.isArray(stroke))
+    .map(stroke => stroke
+      .filter(point => Array.isArray(point) && point.length >= 2)
+      .map(point => [Number(point[0]), Number(point[1])]))
+    .filter(stroke => stroke.length >= 2);
+}
+
+function walkManualStrokesFor(media) {
+  const strokes = walkCalibrations.get(walkMediaKey(media));
+  return Array.isArray(strokes) ? strokes : [];
+}
+
+function walkDrawManualStrokes(context, strokes, color, lineWidth) {
+  if (!Array.isArray(strokes)) return;
+  context.save();
+  context.strokeStyle = color;
+  context.lineWidth = lineWidth;
+  context.lineCap = 'round';
+  context.lineJoin = 'round';
+  for (const stroke of strokes) {
+    if (!Array.isArray(stroke) || stroke.length < 2) continue;
+    context.beginPath();
+    stroke.forEach((point, index) => {
+      const x = Number(point[0]) * WALK_ROUTE_CANVAS_W;
+      const y = Number(point[1]) * WALK_ROUTE_CANVAS_H;
+      if (index === 0) context.moveTo(x, y);
+      else context.lineTo(x, y);
+    });
+    context.stroke();
+  }
+  context.restore();
+}
+
+function walkBuildManualRouteLayer(strokes, color) {
+  const layer = document.createElement('canvas');
+  layer.width = WALK_ROUTE_CANVAS_W;
+  layer.height = WALK_ROUTE_CANVAS_H;
+  layer.className = 'walk-layer walk-route-layer walk-manual-route-layer';
+  const context = layer.getContext('2d');
+  walkDrawManualStrokes(context, strokes, color, 5);
+  return layer;
+}
+
+function walkFindRouteLayer(layerKey) {
+  return byId('walkLayers').querySelector('canvas.walk-route-layer[data-layer-key="' + CSS.escape(layerKey) + '"]');
+}
+
+function walkEventPoint(canvas, event) {
+  const rect = canvas.getBoundingClientRect();
+  if (!rect.width || !rect.height) return [0, 0];
+  return [
+    Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width)),
+    Math.min(1, Math.max(0, (event.clientY - rect.top) / rect.height))
+  ];
+}
+
+function walkDrawCalibrationCanvas() {
+  const state = walkCalibration;
+  if (!state || !state.canvas) return;
+  const context = state.canvas.getContext('2d');
+  context.clearRect(0, 0, WALK_ROUTE_CANVAS_W, WALK_ROUTE_CANVAS_H);
+  walkDrawManualStrokes(context, state.strokes, state.color, 5);
+}
+
+function startWalkCalibration(layer, color) {
+  if (!currentIsAdmin) return;
+  if (walkCalibration) endWalkCalibration(false);
+  const layersEl = byId('walkLayers');
+  const previous = [...layersEl.querySelectorAll('canvas.walk-route-layer')].map(el => ({
+    el,
+    display: el.style.display,
+    opacity: el.style.opacity
+  }));
+  const selected = previous.find(entry => entry.el.dataset.layerKey === layer.key);
+  for (const entry of previous) {
+    if (entry === selected) entry.el.style.opacity = '0.28';
+    else entry.el.style.display = 'none';
+  }
+  const canvas = document.createElement('canvas');
+  canvas.id = 'walkCalibrationCanvas';
+  canvas.width = WALK_ROUTE_CANVAS_W;
+  canvas.height = WALK_ROUTE_CANVAS_H;
+  canvas.className = 'walk-layer walk-route-layer walk-calibration-canvas';
+  canvas.style.zIndex = '99999';
+  layersEl.append(canvas);
+  const savedStrokes = walkCloneManualStrokes(walkManualStrokesFor(layer.media));
+  const state = {
+    layer,
+    layerKey: layer.key,
+    color: color || '#c84b5a',
+    strokes: savedStrokes,
+    hasSaved: savedStrokes.length > 0,
+    canvas,
+    previous,
+    drawing: false,
+    pointerId: null
+  };
+  walkCalibration = state;
+  canvas.addEventListener('pointerdown', event => {
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    event.preventDefault();
+    const point = walkEventPoint(canvas, event);
+    state.strokes.push([point]);
+    state.drawing = true;
+    state.pointerId = event.pointerId;
+    try { canvas.setPointerCapture(event.pointerId); } catch {}
+    walkDrawCalibrationCanvas();
+  });
+  canvas.addEventListener('pointermove', event => {
+    if (!state.drawing || event.pointerId !== state.pointerId) return;
+    event.preventDefault();
+    const stroke = state.strokes[state.strokes.length - 1];
+    if (!stroke) return;
+    const point = walkEventPoint(canvas, event);
+    const last = stroke[stroke.length - 1];
+    if (last && Math.hypot(point[0] - last[0], point[1] - last[1]) < 0.002) return;
+    stroke.push(point);
+    walkDrawCalibrationCanvas();
+  });
+  const finishStroke = event => {
+    if (!state.drawing || event.pointerId !== state.pointerId) return;
+    state.drawing = false;
+    const stroke = state.strokes[state.strokes.length - 1];
+    if (stroke && stroke.length < 2) state.strokes.pop();
+    try { canvas.releasePointerCapture(event.pointerId); } catch {}
+    state.pointerId = null;
+    walkDrawCalibrationCanvas();
+  };
+  canvas.addEventListener('pointerup', finishStroke);
+  canvas.addEventListener('pointercancel', finishStroke);
+  byId('walkCalibrationBar').hidden = false;
+  byId('walkCalibrationLabel').textContent = (layer.row.test_date || '未填写测试日期') + ' · ' + (layer.row.submitter || '未知');
+  byId('walkCalibrationRestore').disabled = !state.hasSaved;
+  byId('walkCalibrationSave').disabled = false;
+  byId('walkPathsMessage').textContent = '人工校准模式：在参考地图上按住并拖动，描绘正确的路线；可分段多次绘制。';
+  walkDrawCalibrationCanvas();
+}
+
+function endWalkCalibration(cancelled = true) {
+  const state = walkCalibration;
+  if (!state) return;
+  state.canvas.remove();
+  for (const entry of state.previous) {
+    entry.el.style.display = entry.display;
+    entry.el.style.opacity = entry.opacity;
+  }
+  walkCalibration = null;
+  byId('walkCalibrationBar').hidden = true;
+  byId('walkCalibrationLabel').textContent = '';
+  if (cancelled) byId('walkPathsMessage').textContent = '已退出人工校准模式。';
+}
+
+async function saveWalkCalibration() {
+  const state = walkCalibration;
+  if (!state) return;
+  const strokes = walkCloneManualStrokes(state.strokes);
+  if (!strokes.length) {
+    byId('walkPathsMessage').textContent = '请先在地图上按住拖动，描绘路线后再保存。';
+    return;
+  }
+  const saveButton = byId('walkCalibrationSave');
+  saveButton.disabled = true;
+  const media = state.layer.media;
+  const mediaKey = walkMediaKey(media);
+  try {
+    const { error } = await sb.from(WALK_CALIBRATION_TABLE).upsert({
+      media_key: mediaKey,
+      media_name: media.name || null,
+      media_size: media.size != null ? Number(media.size) : null,
+      strokes,
+      updated_by: currentActor || 'admin',
+      updated_at: new Date().toISOString()
+    }, { onConflict: 'media_key' });
+    if (error) throw error;
+    walkCalibrations.set(mediaKey, strokes);
+    endWalkCalibration(false);
+    await renderWalkPaths();
+    byId('walkPathsMessage').textContent = '已保存人工校准路线。';
+  } catch (error) {
+    console.error('save route calibration failed', error);
+    saveButton.disabled = false;
+    byId('walkPathsMessage').textContent = '保存人工校准失败：' + (error.message || error);
+  }
+}
+
+async function restoreAutoWalkRoute() {
+  const state = walkCalibration;
+  if (!state || !state.hasSaved) return;
+  if (!window.confirm('恢复自动路线会删除该图片的人工校准，确定继续吗？')) return;
+  const media = state.layer.media;
+  const mediaKey = walkMediaKey(media);
+  try {
+    const { error } = await sb.from(WALK_CALIBRATION_TABLE).delete().eq('media_key', mediaKey);
+    if (error) throw error;
+    walkCalibrations.delete(mediaKey);
+    endWalkCalibration(false);
+    await renderWalkPaths();
+    byId('walkPathsMessage').textContent = '已恢复自动提取路线。';
+  } catch (error) {
+    console.error('restore automatic route failed', error);
+    byId('walkPathsMessage').textContent = '恢复自动路线失败：' + (error.message || error);
+  }
+}
+
 function updateWalkOpacity() {
   const value = Number(byId('walkOpacity').value) || 65;
   byId('walkOpacityValue').textContent = value + '%';
-  for (const layer of byId('walkLayers').querySelectorAll('.walk-layer')) layer.style.opacity = String(value / 100);
+  for (const layer of byId('walkLayers').querySelectorAll('.walk-layer:not(.walk-calibration-canvas)')) layer.style.opacity = String(value / 100);
 }
 
 function populateWalkDogOptions() {
@@ -1830,6 +2066,15 @@ async function renderWalkPaths() {
     }
   }
   if (token !== walkRenderToken) return;
+  const manualByKey = new Map();
+  let manualCount = 0;
+  for (const layer of imageLayers) {
+    const strokes = walkManualStrokesFor(layer.media);
+    if (strokes.length) {
+      manualByKey.set(layer.key, strokes);
+      manualCount++;
+    }
+  }
   const transformByKey = new Map();
   let estimatedCount = 0;
   for (const layer of imageLayers) {
@@ -1837,16 +2082,18 @@ async function renderWalkPaths() {
     if (!result) continue;
     const transform = walkRouteMapTransformFor(layer, result);
     transformByKey.set(layer.key, transform);
-    if (transform.estimated) estimatedCount++;
+    if (!manualByKey.has(layer.key) && transform.estimated) estimatedCount++;
   }
   let overlayImageIndex = 0;
   for (const layer of layers) {
     if (layer.isVideo) continue;
     const result = maskByKey.get(layer.key);
-    if (result) {
+    const manualStrokes = manualByKey.get(layer.key);
+    if (result || manualStrokes) {
       const color = walkRouteColor(overlayImageIndex);
-      const transform = transformByKey.get(layer.key) || walkRouteMapTransformFor(layer, result);
-      const canvas = walkBuildMapRouteLayer(result, color, transform);
+      const canvas = manualStrokes
+        ? walkBuildManualRouteLayer(manualStrokes, color)
+        : walkBuildMapRouteLayer(result, color, transformByKey.get(layer.key) || walkRouteMapTransformFor(layer, result));
       canvas.dataset.layerKey = layer.key;
       canvas.style.opacity = String(opacity);
       canvas.style.zIndex = String(imageLayers.length - overlayImageIndex + 1);
@@ -1857,7 +2104,9 @@ async function renderWalkPaths() {
   let listImageIndex = 0;
   for (const layer of layers) {
     const url = walkSignedByPath.get(layer.media.path);
-    const hasRoute = !layer.isVideo && maskByKey.has(layer.key);
+    const manualStrokes = layer.isVideo ? null : manualByKey.get(layer.key);
+    const hasManual = !!manualStrokes;
+    const hasRoute = !layer.isVideo && (maskByKey.has(layer.key) || hasManual);
     const color = layer.isVideo ? '' : walkRouteColor(listImageIndex);
     const transform = layer.isVideo ? null : transformByKey.get(layer.key);
     const item = document.createElement('div');
@@ -1925,7 +2174,8 @@ async function renderWalkPaths() {
       distance.textContent = '测试距离：' + layer.row.distance + ' 公里';
       meta.append(distance);
     }
-    if (transform && transform.estimated) meta.append(node('span', '未找到参考地图配准，位置按比例尺估算', 'walk-layer-empty'));
+    if (transform && transform.estimated && !hasManual) meta.append(node('span', '未找到参考地图配准，位置按比例尺估算', 'walk-layer-empty'));
+    if (hasManual) meta.append(node('span', '已人工校准', 'walk-layer-meta-row'));
     if (url) {
       const link = document.createElement('a');
       link.href = url;
@@ -1937,27 +2187,38 @@ async function renderWalkPaths() {
       meta.append(node('span', '文件暂时无法读取', 'walk-layer-empty'));
     }
     if (!layer.isVideo && !hasRoute) meta.append(node('span', '未识别到路线', 'walk-layer-empty'));
+    if (currentIsAdmin && !layer.isVideo) {
+      const calibrateButton = document.createElement('button');
+      calibrateButton.type = 'button';
+      calibrateButton.className = 'walk-calibrate-btn';
+      calibrateButton.textContent = hasManual ? '重新校准' : '人工校准';
+      calibrateButton.title = 'admin 手动描绘并校准这条测试路线';
+      calibrateButton.onclick = () => startWalkCalibration(layer, color);
+      meta.append(calibrateButton);
+    }
     item.append(meta);
     listEl.append(item);
     if (!layer.isVideo) listImageIndex++;
   }
+  const extractedCount = maskByKey.size;
+  const routeCount = imageLayers.filter(layer => maskByKey.has(layer.key) || manualByKey.has(layer.key)).length;
   if (imageLayers.length) {
-    if (maskByKey.size) {
+    if (routeCount) {
       emptyEl.hidden = true;
     } else {
       emptyEl.hidden = false;
       emptyEl.textContent = '未能从路径截图提取路线';
     }
   }
-  const routeCount = maskByKey.size;
   byId('walkLayerCount').textContent = imageLayers.length
     ? routeCount + ' / ' + imageLayers.length + ' 条路线' + (videoCount ? ' + ' + videoCount + ' 个视频' : '')
     : videoCount + ' 个视频';
   const records = new Set(layers.map(layer => layer.row.id)).size;
   let message = device + '：' + records + ' 条测试记录';
   if (imageLayers.length) {
-    message += '，已从 ' + imageLayers.length + ' 张路径截图提取 ' + routeCount + ' 条路线';
+    message += '，已从 ' + imageLayers.length + ' 张路径截图提取 ' + extractedCount + ' 条路线';
     if (routeCount) message += '，并配准到福田保税区/福民参考地图';
+    if (manualCount) message += '；其中 ' + manualCount + ' 条使用人工校准';
     if (estimatedCount) message += '（' + estimatedCount + ' 条未找到配准，位置按比例尺估算）';
   }
   if (failedCount) message += '（' + failedCount + ' 张未识别）';
@@ -1992,6 +2253,18 @@ async function loadWalkPaths() {
           if (item && item.signedUrl) walkSignedByPath.set(item.path, item.signedUrl);
         }
       }
+    }
+    try {
+      const { data: calibrations, error: calibrationError } = await sb
+        .from(WALK_CALIBRATION_TABLE)
+        .select('media_key,media_name,media_size,strokes');
+      if (calibrationError) throw calibrationError;
+      walkCalibrations = new Map((calibrations || []).map(row => [
+        row.media_key,
+        Array.isArray(row.strokes) ? row.strokes : []
+      ]));
+    } catch (calibrationError) {
+      console.error('load route calibrations failed', calibrationError);
     }
     if (byId('walkPathsModal').hidden) return;
     const device = populateWalkDogOptions();
@@ -2038,6 +2311,7 @@ function openWalkPaths() {
 function closeWalkPaths() {
   const modal = byId('walkPathsModal');
   if (!modal) return;
+  if (walkCalibration) endWalkCalibration(false);
   modal.hidden = true;
   walkRenderToken++;
   byId('walkLayers').replaceChildren();
@@ -2968,10 +3242,27 @@ byId('mediaModal').onclick = event => {
 byId('openWalkPaths').onclick = openWalkPaths;
 byId('closeWalkPaths').onclick = closeWalkPaths;
 byId('refreshWalkPaths').onclick = () => {
+  if (walkCalibration) endWalkCalibration(false);
   WALK_ROUTE_CACHE.clear();
   loadWalkPaths();
 };
-byId('walkDogFilter').onchange = renderWalkPaths;
+byId('walkDogFilter').onchange = () => {
+  if (walkCalibration) endWalkCalibration(false);
+  renderWalkPaths();
+};
+byId('walkCalibrationUndo').onclick = () => {
+  if (!walkCalibration) return;
+  walkCalibration.strokes.pop();
+  walkDrawCalibrationCanvas();
+};
+byId('walkCalibrationClear').onclick = () => {
+  if (!walkCalibration) return;
+  walkCalibration.strokes = [];
+  walkDrawCalibrationCanvas();
+};
+byId('walkCalibrationSave').onclick = saveWalkCalibration;
+byId('walkCalibrationRestore').onclick = restoreAutoWalkRoute;
+byId('walkCalibrationCancel').onclick = () => endWalkCalibration(true);
 byId('walkOpacity').oninput = updateWalkOpacity;
 byId('walkPathsModal').onclick = event => {
   if (event.target === event.currentTarget) closeWalkPaths();
