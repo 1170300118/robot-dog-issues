@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>测试反馈 · 机器狗</title>
+<title>测试表 · 机器狗</title>
 <style>
 :root{font:15px/1.6 "Inter","Microsoft YaHei",sans-serif;color:#142938;background:#eff4f5;--teal:#12645b;--line:#dce7e8;--danger:#c83d42}
 *{box-sizing:border-box}
@@ -69,7 +69,7 @@ label.field textarea{min-height:96px;resize:vertical}
 </head>
 <body>
 <header>
-  <strong>机器狗 · 测试反馈</strong>
+  <strong>机器狗 · 测试表</strong>
   <div class="header-right">
     <span id="userName"></span>
     <a href="./">问题汇总</a>
@@ -78,13 +78,13 @@ label.field textarea{min-height:96px;resize:vertical}
 </header>
 <main>
   <section id="loadingScreen" class="card auth-card">
-    <h1>测试反馈</h1>
+    <h1>测试表</h1>
     <p class="muted">正在检查登录状态…</p>
   </section>
 
   <section id="authScreen" class="card auth-card" hidden>
     <h1>账号登录</h1>
-    <p class="muted">请先登录网站账号，再填写测试反馈。提交人将自动记录为当前登录用户。</p>
+    <p class="muted">请先登录网站账号，再填写测试表。提交人将自动记录为当前登录用户。</p>
     <form id="authForm">
       <label class="field"><span class="field-title">用户名</span><input id="authEmail" type="text" required autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="请输入用户名"></label>
       <label class="field"><span class="field-title">密码</span><input id="authPassword" type="password" required minlength="6" autocomplete="current-password"></label>
@@ -96,7 +96,7 @@ label.field textarea{min-height:96px;resize:vertical}
   <section id="formScreen" hidden>
     <div class="card form-card">
       <div class="page-title">
-        <h1>测试反馈</h1>
+        <h1>测试表</h1>
         <p>带 <span class="req">*</span> 为必填项。提交时间自动记录。</p>
       </div>
       <p class="muted" style="margin:0 0 14px">提交人：<strong id="submitterName"></strong>（当前登录用户，自动记录）</p>
@@ -195,7 +195,7 @@ label.field textarea{min-height:96px;resize:vertical}
 
   <section id="successScreen" class="card success-card" hidden>
     <h1>提交成功</h1>
-    <p id="successMessage">已记录本次测试反馈。</p>
+    <p id="successMessage">已记录本次测试表数据。</p>
     <button id="newResponse" type="button" class="primary">再填一份</button>
   </section>
 </main>
