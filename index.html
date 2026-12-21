@@ -482,7 +482,7 @@ button.stat[aria-pressed="true"]{background:#e8f4f0;color:inherit;box-shadow:0 0
     <div class="modal-head">
       <div>
         <h2 id="walkPathsHeading">机器狗行走路径</h2>
-        <p class="walk-paths-sub">按机器狗编号筛选，从测试路径截图中自动提取路线线形并重新绘制</p>
+        <p class="walk-paths-sub">按机器狗编号筛选，从路径截图中提取路线，并按测试距离校准地图比例尺后统一绘制</p>
         <p id="walkPathsMessage" class="walk-paths-status" role="status"></p>
       </div>
       <div class="walk-paths-actions">
@@ -501,7 +501,7 @@ button.stat[aria-pressed="true"]{background:#e8f4f0;color:inherit;box-shadow:0 0
           <div id="walkLayers" class="walk-canvas"></div>
           <div id="walkCanvasEmpty" class="walk-empty" hidden>暂无路径截图</div>
         </div>
-        <p class="walk-hint">已从每张截图自动提取路线线形并重新绘制；颜色用于区分不同测试，可在右侧勾选图层。</p>
+        <p class="walk-hint">地图比例尺按每条记录的测试距离与提取路线长度估算；路线按轮廓居中并统一比例尺叠合，颜色用于区分不同测试。</p>
       </section>
       <aside class="walk-side">
         <div class="walk-side-head">路径图层 <span id="walkLayerCount"></span></div>
@@ -1528,6 +1528,34 @@ function walkExtractRouteMaskFromImageData(data, width, height) {
   return walkFilterRouteMask(closed, width, height, 200, 1, 3000, 0.35);
 }
 
+function walkMaskGeometry(mask, width, height) {
+  let minX = width;
+  let minY = height;
+  let maxX = -1;
+  let maxY = -1;
+  let perimeter = 0;
+  for (let y = 0; y < height; y++) {
+    const row = y * width;
+    for (let x = 0; x < width; x++) {
+      const index = row + x;
+      if (!mask[index]) continue;
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+      if (x === 0 || !mask[index - 1]) perimeter++;
+      if (x === width - 1 || !mask[index + 1]) perimeter++;
+      if (y === 0 || !mask[index - width]) perimeter++;
+      if (y === height - 1 || !mask[index + width]) perimeter++;
+    }
+  }
+  if (maxX < minX || maxY < minY) return null;
+  return {
+    bbox: { x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1 },
+    lengthPx: perimeter / 2
+  };
+}
+
 async function walkLoadRouteMask(layer) {
   const url = walkSignedByPath.get(layer.media.path);
   const key = layer.media.path;
@@ -1558,7 +1586,9 @@ async function walkLoadRouteMask(layer) {
     if (bitmap.close) bitmap.close();
     const imageData = ctx.getImageData(0, 0, width, height);
     const mask = walkExtractRouteMaskFromImageData(imageData.data, width, height);
-    return { mask, width, height };
+    const geometry = walkMaskGeometry(mask, width, height);
+    if (!geometry) throw new Error('未能从路径截图提取路线');
+    return { mask, width, height, ...geometry };
   })();
   WALK_ROUTE_CACHE.set(key, task);
   try {
@@ -1595,6 +1625,41 @@ function walkBuildRouteLayer(mask, width, height, color) {
   const drawHeight = height * scale;
   context.imageSmoothingEnabled = true;
   context.drawImage(source, 0, 0, width, height, (WALK_ROUTE_CANVAS_W - drawWidth) / 2, (WALK_ROUTE_CANVAS_H - drawHeight) / 2, drawWidth, drawHeight);
+  return layer;
+}
+
+function walkBuildScaledRouteLayer(result, color, scaleFactor) {
+  const { mask, width, height, bbox } = result;
+  const bw = bbox.width;
+  const bh = bbox.height;
+  const source = document.createElement('canvas');
+  source.width = bw;
+  source.height = bh;
+  const sourceContext = source.getContext('2d');
+  const imageData = sourceContext.createImageData(bw, bh);
+  const [red, green, blue] = walkHexToRgb(color);
+  const data = imageData.data;
+  for (let y = 0; y < bh; y++) {
+    const sourceRow = (bbox.y + y) * width + bbox.x;
+    for (let x = 0; x < bw; x++) {
+      if (!mask[sourceRow + x]) continue;
+      const i = (y * bw + x) * 4;
+      data[i] = red;
+      data[i + 1] = green;
+      data[i + 2] = blue;
+      data[i + 3] = 255;
+    }
+  }
+  sourceContext.putImageData(imageData, 0, 0);
+  const layer = document.createElement('canvas');
+  layer.width = WALK_ROUTE_CANVAS_W;
+  layer.height = WALK_ROUTE_CANVAS_H;
+  layer.className = 'walk-layer walk-route-layer';
+  const context = layer.getContext('2d');
+  const drawWidth = bw * scaleFactor;
+  const drawHeight = bh * scaleFactor;
+  context.imageSmoothingEnabled = true;
+  context.drawImage(source, 0, 0, bw, bh, (WALK_ROUTE_CANVAS_W - drawWidth) / 2, (WALK_ROUTE_CANVAS_H - drawHeight) / 2, drawWidth, drawHeight);
   return layer;
 }
 
@@ -1689,13 +1754,55 @@ async function renderWalkPaths() {
     }
   }
   if (token !== walkRenderToken) return;
+  const routeScales = new Map();
+  const validScales = [];
+  for (const layer of imageLayers) {
+    const result = maskByKey.get(layer.key);
+    if (!result) continue;
+    const distance = Number(layer.row.distance);
+    if (Number.isFinite(distance) && distance > 0 && result.lengthPx > 0) {
+      const scale = distance / result.lengthPx;
+      routeScales.set(layer.key, scale);
+      validScales.push(scale);
+    }
+  }
+  let scaledMode = validScales.length > 0;
+  let targetScale = 0;
+  if (scaledMode) {
+    const sorted = validScales.slice().sort((a, b) => a - b);
+    const medianScale = sorted[Math.floor(sorted.length / 2)];
+    for (const layer of imageLayers) {
+      if (!maskByKey.has(layer.key) || routeScales.has(layer.key)) continue;
+      routeScales.set(layer.key, medianScale);
+    }
+    const availWidth = WALK_ROUTE_CANVAS_W - 48;
+    const availHeight = WALK_ROUTE_CANVAS_H - 48;
+    for (const layer of imageLayers) {
+      const result = maskByKey.get(layer.key);
+      const scale = routeScales.get(layer.key);
+      if (!result || !scale) continue;
+      targetScale = Math.max(
+        targetScale,
+        scale * result.bbox.width / availWidth,
+        scale * result.bbox.height / availHeight
+      );
+    }
+    if (!targetScale) scaledMode = false;
+  }
+  if (token !== walkRenderToken) return;
   let overlayImageIndex = 0;
   for (const layer of layers) {
     if (layer.isVideo) continue;
     const result = maskByKey.get(layer.key);
     if (result) {
       const color = walkRouteColor(overlayImageIndex);
-      const canvas = walkBuildRouteLayer(result.mask, result.width, result.height, color);
+      let canvas;
+      if (scaledMode) {
+        const scale = routeScales.get(layer.key) || targetScale;
+        canvas = walkBuildScaledRouteLayer(result, color, scale / targetScale);
+      } else {
+        canvas = walkBuildRouteLayer(result.mask, result.width, result.height, color);
+      }
       canvas.dataset.layerKey = layer.key;
       canvas.style.opacity = String(opacity);
       canvas.style.zIndex = String(imageLayers.length - overlayImageIndex + 1);
@@ -1767,6 +1874,12 @@ async function renderWalkPaths() {
       testers.textContent = '测试人员：' + layer.row.testers;
       meta.append(testers);
     }
+    if (layer.row.distance !== null && layer.row.distance !== undefined && String(layer.row.distance) !== '') {
+      const distance = document.createElement('span');
+      distance.className = 'walk-layer-meta-row';
+      distance.textContent = '测试距离：' + layer.row.distance + ' 公里';
+      meta.append(distance);
+    }
     if (url) {
       const link = document.createElement('a');
       link.href = url;
@@ -1796,7 +1909,11 @@ async function renderWalkPaths() {
     : videoCount + ' 个视频';
   const records = new Set(layers.map(layer => layer.row.id)).size;
   let message = device + '：' + records + ' 条测试记录';
-  if (imageLayers.length) message += '，已从 ' + imageLayers.length + ' 张路径截图提取 ' + routeCount + ' 条路线';
+  if (imageLayers.length) {
+    message += '，已从 ' + imageLayers.length + ' 张路径截图提取 ' + routeCount + ' 条路线';
+    if (scaledMode) message += '，按测试距离统一地图比例尺';
+    else message += '，缺少测试距离，按截图比例显示';
+  }
   if (failedCount) message += '（' + failedCount + ' 张未识别）';
   if (videoCount) message += '，' + videoCount + ' 个路径视频';
   byId('walkPathsMessage').textContent = message + '。';
@@ -1809,7 +1926,7 @@ async function loadWalkPaths() {
   try {
     const { data, error } = await sb
       .from(TEST_FEEDBACK_TABLE)
-      .select('id,device,submitter,testers,test_date,created_at,path_media')
+      .select('id,device,submitter,testers,test_date,distance,created_at,path_media')
       .order('created_at', { ascending: false })
       .limit(TEST_FEEDBACK_LIMIT);
     if (error) throw error;
