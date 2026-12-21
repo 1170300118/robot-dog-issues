@@ -6,7 +6,12 @@
 <title>问题汇总 · 机器狗</title>
 <style>
 :root{font:15px/1.6 "Inter","Microsoft YaHei",sans-serif;color:#142938;background:#eff4f5;--teal:#12645b;--line:#dce7e8}
-*{box-sizing:border-box}body{margin:0}header{background:#102e34;color:white;padding:18px max(5vw,20px);display:flex;justify-content:space-between;align-items:center;gap:12px}header strong{letter-spacing:.08em}header span{color:#b9d1d1;font-size:13px}
+*{box-sizing:border-box}body{margin:0}header{background:#102e34;color:white;padding:18px max(5vw,20px);display:flex;justify-content:space-between;align-items:center;gap:12px}header strong{letter-spacing:.08em}
+.header-nav{display:flex;align-items:center;gap:8px}
+.header-nav-tab{appearance:none;border:1px solid transparent;border-radius:9px;padding:6px 14px;background:transparent;color:#c8dedd;font:inherit;font-weight:700;letter-spacing:.08em;cursor:pointer}
+.header-nav-tab:hover{background:#1b4a50;color:white}
+.header-nav-tab.active{background:#eff4f5;color:#102e34}
+header span{color:#b9d1d1;font-size:13px}
 main{width:min(1120px,92%);margin:38px auto 60px}h1{font-size:clamp(34px,6vw,52px);margin:0;line-height:1.15;letter-spacing:-.05em}.intro{color:#50686d;margin:9px 0 24px}.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:12px;margin-bottom:23px}.stat,.filters,.panel{background:white;border:1px solid var(--line);border-radius:16px}.stat{padding:14px 18px;border-top:3px solid var(--teal)}.stat:nth-child(2){border-top-color:#bd852d}.stat:nth-child(3){border-top-color:#9cacae}.stat b{display:block;font-size:28px}.stat span,small{color:#536b72}.filters{display:flex;align-items:end;gap:10px;flex-wrap:wrap;padding:16px}.filters label{display:grid;gap:4px;font-size:13px;font-weight:bold}.search{flex:1;min-width:170px}input,button,.upload{font:inherit;border:1px solid #c9d9dc;border-radius:8px;padding:8px 11px;background:white;color:inherit}button,.upload{cursor:pointer}button:hover,.upload:hover{background:#e8f4f1}button[aria-pressed=true]{background:var(--teal);color:white}input:focus-visible,button:focus-visible,.upload:focus-within,summary:focus-visible{outline:2px solid #20847a;outline-offset:2px}.view{margin:22px 0 10px;font-size:20px}.panel{margin:0 0 14px;padding:16px 19px}.panel h3{margin:0 0 10px;font-size:17px}.panel.follow{border-left:4px solid #bd852d}.issue{border-top:1px solid var(--line);padding:12px 0}.issue:last-child{padding-bottom:0}.issue summary{cursor:pointer}.issue.closed{color:#647780}.issue.closed .title{font-weight:500}.title{font-weight:700;overflow-wrap:anywhere}.meta{display:block;margin-left:17px;font-size:13px}.badge{display:inline-block;margin:0 7px;background:#e8f4f0;color:#155d51;border-radius:20px;padding:1px 9px;font-size:12px}.closed .badge{background:#edf1f3;color:#52666e}.details{margin:10px 0 2px 17px}.details p{white-space:pre-wrap;overflow-wrap:anywhere;margin:7px 0}.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.upload input{position:absolute;width:1px;height:1px;opacity:0}.media{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,220px));gap:10px;margin-top:10px}.media img,.media video{width:100%;height:130px;object-fit:contain;background:#eef3f4;border-radius:8px}.media figure{margin:0;overflow-wrap:anywhere}.empty{color:#536b72}.notice{margin:10px 0;color:#785019}.notice:empty{display:none}.issue-board{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px;margin-bottom:18px}.issue-board form{display:grid;gap:10px}.issue-board h2{margin:0 0 8px;font-size:18px}.issue-board label{display:grid;gap:4px;font-size:13px;font-weight:bold}.issue-board textarea{min-height:78px;resize:vertical}.danger{color:#a33;border-color:#e3b9b9}.danger:hover{background:#fff0f0}@media(max-width:550px){main{margin-top:24px}.stat{padding:10px}.stat span{font-size:12px}.panel{padding:13px}.filters .search{flex-basis:100%}}
 .field-panel{margin-top:12px}
 .field-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:12px 16px;margin:14px 0}
@@ -285,7 +290,7 @@ button.stat[aria-pressed="true"]{background:#e8f4f0;color:inherit;box-shadow:0 0
 </head>
 <body>
 <!-- 页面主体：问题汇总、筛选、统计、新增和删除操作均在这里展示。 -->
-<header><strong>问题表</strong><div class="header-right"><span id="userEmail"></span><button id="changePasswordBtn" type="button" hidden>修改密码</button><button id="logoutBtn" type="button" hidden>退出</button></div></header>
+<header><nav class="header-nav" aria-label="主要导航"><button id="navProblemTable" class="header-nav-tab active" type="button">问题表</button><button id="openTestFeedback" class="header-nav-tab" type="button" aria-haspopup="dialog">测试表</button></nav><div class="header-right"><span id="userEmail"></span><button id="changePasswordBtn" type="button" hidden>修改密码</button><button id="logoutBtn" type="button" hidden>退出</button></div></header>
 <main id="app" hidden>
 <h1>问题汇总</h1>
 <p class="intro">按创建日期查看记录；支持编辑问题、看板流转、查看详情和添加截图或视频。</p>
@@ -338,7 +343,6 @@ button.stat[aria-pressed="true"]{background:#e8f4f0;color:inherit;box-shadow:0 0
   <button id="showAllColumns" type="button">全部显示</button>
 </div>
 <div id="issues"></div>
-<button id="openTestFeedback" class="drawer-trigger test-feedback-trigger" type="button" aria-haspopup="dialog">测试反馈</button>
 <button id="openRobotInfo" class="drawer-trigger robot-info-trigger" type="button" aria-haspopup="dialog">机器狗信息</button>
 <button id="openNewIssue" class="drawer-trigger" type="button" aria-controls="newIssueDrawer" aria-expanded="false">＋ 新增问题</button>
 <div id="drawerBackdrop" class="drawer-backdrop" hidden></div>
@@ -455,7 +459,7 @@ button.stat[aria-pressed="true"]{background:#e8f4f0;color:inherit;box-shadow:0 0
   <div class="modal-card feedback-card" role="dialog" aria-modal="true" aria-labelledby="feedbackHeading">
     <div class="modal-head">
       <div>
-        <h2 id="feedbackHeading">测试反馈</h2>
+        <h2 id="feedbackHeading">测试表</h2>
         <p class="feedback-sub">登录后的用户扫码填写，提交人、提交时间自动记录</p>
         <p id="feedbackMessage" class="feedback-status" role="status"></p>
       </div>
@@ -464,15 +468,15 @@ button.stat[aria-pressed="true"]{background:#e8f4f0;color:inherit;box-shadow:0 0
         <button id="closeTestFeedback" class="icon-btn" type="button" aria-label="关闭">×</button>
       </div>
     </div>
-    <div class="feedback-tab-bar" role="tablist" aria-label="测试反馈视图">
+    <div class="feedback-tab-bar" role="tablist" aria-label="测试表视图">
       <button id="feedbackTabRecords" class="feedback-tab active" type="button" role="tab" aria-selected="true">测试记录</button>
       <button id="feedbackTabWalk" class="feedback-tab" type="button" role="tab" aria-selected="false">行走路径</button>
     </div>
     <div id="feedbackRecordsPanel" class="feedback-tab-panel feedback-records-panel" role="tabpanel" aria-labelledby="feedbackTabRecords">
       <div class="feedback-qr-row">
-      <img id="feedbackQrImage" src="test-feedback-qr.png" alt="测试反馈填写二维码">
+      <img id="feedbackQrImage" src="test-feedback-qr.png" alt="测试表填写二维码">
       <div>
-        <strong>扫码填写测试反馈</strong>
+        <strong>扫码填写测试表</strong>
         <p>需要先登录网站账号；提交人和提交时间自动记录</p>
         <a id="feedbackFormLink" href="test-feedback.html" target="_blank" rel="noopener">打开填写页面</a>
       </div>
@@ -1302,7 +1306,7 @@ function renderTestFeedback(rows, signedByPath) {
   const body = byId('feedbackBody');
   if (!rows.length) {
     const tr = document.createElement('tr');
-    const td = node('td', '暂无测试反馈记录。', 'feedback-empty');
+    const td = node('td', '暂无测试表记录。', 'feedback-empty');
     td.colSpan = 12;
     tr.append(td);
     body.replaceChildren(tr);
@@ -1347,7 +1351,7 @@ function renderFeedbackError(message) {
 async function loadTestFeedback() {
   if (feedbackLoading) return;
   feedbackLoading = true;
-  byId('feedbackMessage').textContent = '正在读取测试反馈…';
+  byId('feedbackMessage').textContent = '正在读取测试表…';
   try {
     const { data, error } = await sb
       .from(TEST_FEEDBACK_TABLE)
@@ -1379,13 +1383,13 @@ async function loadTestFeedback() {
     if (byId('testFeedbackModal').hidden) return;
     renderTestFeedback(rows, signedByPath);
     byId('feedbackMessage').textContent = rows.length
-      ? '共 ' + rows.length + ' 条测试反馈' + (mediaNotice ? '；' + mediaNotice : '')
-      : '暂无测试反馈记录。';
+      ? '共 ' + rows.length + ' 条测试表记录' + (mediaNotice ? '；' + mediaNotice : '')
+      : '暂无测试表记录。';
   } catch (error) {
     console.error(error);
     if (byId('testFeedbackModal').hidden) return;
-    renderFeedbackError('读取测试反馈失败，请检查登录状态或网络。');
-    byId('feedbackMessage').textContent = '读取测试反馈失败，请检查登录状态或网络。';
+    renderFeedbackError('读取测试表失败，请检查登录状态或网络。');
+    byId('feedbackMessage').textContent = '读取测试表失败，请检查登录状态或网络。';
   } finally {
     feedbackLoading = false;
   }
@@ -1398,6 +1402,8 @@ function openTestFeedback() {
   closeFilterDrawer();
   closeRobotInfo(true);
   byId('testFeedbackModal').hidden = false;
+  byId('navProblemTable').classList.remove('active');
+  byId('openTestFeedback').classList.add('active');
   document.body.classList.add('modal-open');
   setFeedbackTab('records');
   loadTestFeedback();
@@ -1431,6 +1437,8 @@ function closeTestFeedback() {
   if (!modal) return;
   resetWalkPathsView();
   modal.hidden = true;
+  byId('navProblemTable').classList.add('active');
+  byId('openTestFeedback').classList.remove('active');
   byId('feedbackBody').replaceChildren();
   byId('feedbackMessage').textContent = '';
   document.body.classList.remove('modal-open');
@@ -2074,7 +2082,7 @@ async function renderWalkPaths() {
     emptyEl.hidden = false;
     emptyEl.textContent = device ? '该机器狗编号暂无路径截图' : '请选择机器狗编号';
     byId('walkLayerCount').textContent = '';
-    byId('walkPathsMessage').textContent = device ? '当前机器狗编号暂无带路径截图的测试反馈。' : '暂无可筛选的机器狗编号。';
+    byId('walkPathsMessage').textContent = device ? '当前机器狗编号暂无带路径截图的测试表记录。' : '暂无可筛选的机器狗编号。';
     return;
   }
   const imageLayers = layers.filter(layer => !layer.isVideo);
@@ -2306,8 +2314,8 @@ async function loadWalkPaths() {
       byId('walkLayers').replaceChildren();
       byId('walkLayerList').replaceChildren();
       byId('walkCanvasEmpty').hidden = false;
-      byId('walkCanvasEmpty').textContent = '暂无带路径截图的测试反馈';
-      byId('walkPathsMessage').textContent = '暂无带路径截图的测试反馈。';
+      byId('walkCanvasEmpty').textContent = '暂无带路径截图的测试表记录';
+      byId('walkPathsMessage').textContent = '暂无带路径截图的测试表记录。';
       return;
     }
     renderWalkPaths().catch(error => {
@@ -3266,6 +3274,10 @@ byId('walkCalibrationSave').onclick = saveWalkCalibration;
 byId('walkCalibrationRestore').onclick = restoreAutoWalkRoute;
 byId('walkCalibrationCancel').onclick = () => endWalkCalibration(true);
 byId('walkOpacity').oninput = updateWalkOpacity;
+byId('navProblemTable').onclick = () => {
+  if (!byId('testFeedbackModal').hidden) closeTestFeedback();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+};
 byId('openTestFeedback').onclick = openTestFeedback;
 byId('closeTestFeedback').onclick = closeTestFeedback;
 byId('refreshFeedback').onclick = () => {
