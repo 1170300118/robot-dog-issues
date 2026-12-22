@@ -157,6 +157,11 @@ main.test-page > :not(#testTableView):not(#openRobotInfo){display:none !importan
 .walk-paths-toolbar label{display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:700;color:#40585e}
 .walk-paths-toolbar select{min-width:170px;padding:7px 10px;border:1px solid #c9d9dc;border-radius:8px;font:inherit;background:white;color:inherit}
 .walk-paths-toolbar input[type="range"]{width:150px;accent-color:var(--teal)}
+.walk-test-summary{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.walk-summary-item{flex:1 1 180px;display:flex;align-items:baseline;gap:8px;padding:10px 14px;background:white;border:1px solid var(--line);border-radius:12px}
+.walk-summary-item span{font-size:12px;font-weight:700;color:#536b72}
+.walk-summary-item strong{font-size:22px;line-height:1.1;font-variant-numeric:tabular-nums;color:#142938}
+.walk-summary-item small{font-size:12px;color:#536b72}
 .walk-opacity-value{font-size:12px;color:#536b72;min-width:38px;font-variant-numeric:tabular-nums}
 .walk-paths-body{display:grid;grid-template-columns:minmax(0,1fr) minmax(260px,330px);gap:16px;flex:1;min-height:0}
 .walk-canvas-panel{display:flex;flex-direction:column;min-width:0;min-height:0}
@@ -534,6 +539,10 @@ main.repair-page > :not(#repairTableView):not(#openRobotInfo){display:none !impo
       <label>机器狗编号 <select id="walkDogFilter"></select></label>
       <label>叠合透明度 <input id="walkOpacity" type="range" min="10" max="100" value="65"></label>
       <span id="walkOpacityValue" class="walk-opacity-value">65%</span>
+    </div>
+    <div class="walk-test-summary" aria-label="当前机器狗测试汇总">
+      <div class="walk-summary-item"><span>测试次数</span><strong id="walkTestCount">0</strong><small>次</small></div>
+      <div class="walk-summary-item"><span>测试总距离</span><strong id="walkTotalDistance">0</strong><small>公里</small></div>
     </div>
     <div class="walk-paths-body">
       <section class="walk-canvas-panel">
@@ -2592,9 +2601,28 @@ function populateWalkDogOptions() {
   return select.value;
 }
 
+function walkTestStatsForDevice(device) {
+  const selected = String(device || '');
+  const rows = walkFeedbackRows.filter(row => String(row.device || '') === selected);
+  const totalDistance = rows.reduce((sum, row) => {
+    const distance = Number(row.distance);
+    return Number.isFinite(distance) ? sum + distance : sum;
+  }, 0);
+  return { count: rows.length, totalDistance };
+}
+
+function updateWalkTestSummary(device) {
+  const stats = walkTestStatsForDevice(device);
+  const count = byId('walkTestCount');
+  const distance = byId('walkTotalDistance');
+  if (count) count.textContent = String(stats.count);
+  if (distance) distance.textContent = stats.totalDistance.toLocaleString('zh-CN', { maximumFractionDigits: 2 });
+}
+
 async function renderWalkPaths() {
   const token = ++walkRenderToken;
   const device = byId('walkDogFilter').value;
+  updateWalkTestSummary(device);
   const layers = walkLayersForDevice(device);
   const layersEl = byId('walkLayers');
   const listEl = byId('walkLayerList');
@@ -2780,7 +2808,8 @@ async function renderWalkPaths() {
     ? routeCount + ' / ' + imageLayers.length + ' 条路线' + (videoCount ? ' + ' + videoCount + ' 个视频' : '')
     : videoCount + ' 个视频';
   const records = new Set(layers.map(layer => layer.row.id)).size;
-  let message = device + '：' + records + ' 条测试记录';
+  const deviceStats = walkTestStatsForDevice(device);
+  let message = device + '：共' + deviceStats.count + ' 次测试，其中' + records + ' 条带路径截图';
   if (imageLayers.length) {
     message += '，已从 ' + imageLayers.length + ' 张路径截图提取 ' + extractedCount + ' 条路线';
     if (routeCount) message += '，并配准到福田保税区/福民参考地图';
@@ -2840,6 +2869,7 @@ async function loadWalkPaths() {
       byId('walkCanvasEmpty').hidden = false;
       byId('walkCanvasEmpty').textContent = '暂无带路径截图的测试表记录';
       byId('walkPathsMessage').textContent = '暂无带路径截图的测试表记录。';
+      updateWalkTestSummary('');
       return;
     }
     renderWalkPaths().catch(error => {
@@ -2857,6 +2887,7 @@ async function loadWalkPaths() {
     byId('walkCanvasEmpty').hidden = false;
     byId('walkCanvasEmpty').textContent = '读取路径截图失败';
     byId('walkPathsMessage').textContent = '读取测试路径失败，请检查登录状态或网络。';
+    updateWalkTestSummary('');
   } finally {
     walkLoading = false;
   }
