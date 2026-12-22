@@ -315,6 +315,7 @@ main.repair-page > :not(#repairTableView):not(#openRobotInfo){display:none !impo
 .repair-sheet-code{margin:3px 0 0;color:#6c8388;font-size:12px}
 .repair-form-no{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;color:#40585e}
 .repair-form-no input{width:170px}
+.repair-form-no input[readonly]{background:#f2f7f8;color:#40585e;cursor:default}
 .repair-meta-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border:1px solid var(--line);border-radius:12px;overflow:hidden}
 .repair-meta-grid > *{border-right:1px solid #e2eced;border-bottom:1px solid #e2eced}
 .repair-meta-grid > :nth-child(3n){border-right:0}
@@ -452,7 +453,7 @@ main.repair-page > :not(#repairTableView):not(#openRobotInfo){display:none !impo
           <h2>四足机器人维护检查表</h2>
           <p class="repair-sheet-code">LTR-ASS001_V1.0</p>
         </div>
-        <label class="repair-form-no">表单号<input name="formNo" value="ASS001-" required maxlength="80"></label>
+        <label class="repair-form-no">表单号（自动生成）<input name="formNo" placeholder="自动生成" readonly required maxlength="80"></label>
       </div>
       <div class="repair-meta-grid">
         <label>机器人编号<input name="robotNo" required maxlength="80"></label>
@@ -496,7 +497,7 @@ main.repair-page > :not(#repairTableView):not(#openRobotInfo){display:none !impo
           <h2>四足机器人维修记录表</h2>
           <p class="repair-sheet-code">LTR-ASS002_V1.0</p>
         </div>
-        <label class="repair-form-no">表单号<input name="formNo" value="ASS002-" required maxlength="80"></label>
+        <label class="repair-form-no">表单号（自动生成）<input name="formNo" placeholder="自动生成" readonly required maxlength="80"></label>
       </div>
       <div class="repair-meta-grid">
         <label>机器人编号<input name="robotNo" required maxlength="80"></label>
@@ -632,6 +633,8 @@ let currentSession = null;
 let currentActor = '';
 let entryTab = 'maintenance';
 let submitting = false;
+const entrySaved = { maintenance: false, repair: false };
+const formNoLoading = { maintenance: false, repair: false };
 
 function usernameToEmail(value) {
   const name = String(value || '').trim();
@@ -672,6 +675,33 @@ function prefillPersonnel() {
   }
 }
 
+function setEntrySaved(type, saved) {
+  entrySaved[type] = saved;
+  const form = byId(ENTRY_FORMS[type].formId);
+  const button = form?.querySelector('button[type="submit"]');
+  if (button) button.disabled = Boolean(saved);
+}
+
+async function ensureGeneratedFormNo(type) {
+  const form = byId(ENTRY_FORMS[type].formId);
+  const field = form?.elements?.formNo;
+  if (!field || field.value || formNoLoading[type]) return;
+  formNoLoading[type] = true;
+  field.placeholder = '正在生成…';
+  try {
+    const { data, error } = await sb.rpc('next_form_no', { p_form_type: type });
+    if (error) throw error;
+    if (!data) throw new Error('未返回表单号');
+    field.value = data;
+  } catch (error) {
+    console.error(error);
+    setFormMessage(type, '自动生成表单号失败：' + (error?.message || '请检查登录状态或网络。'), true);
+  } finally {
+    formNoLoading[type] = false;
+    field.placeholder = '自动生成';
+  }
+}
+
 function setEntryTab(tab) {
   const type = tab === 'repair' ? 'repair' : 'maintenance';
   entryTab = type;
@@ -685,6 +715,7 @@ function setEntryTab(tab) {
   try {
     history.replaceState(null, '', '?form=' + type);
   } catch (error) {}
+  if (currentSession) ensureGeneratedFormNo(type);
 }
 
 function applySession(session) {
@@ -697,6 +728,7 @@ function applySession(session) {
   if (session) {
     prefillPersonnel();
     showScreen('formScreen');
+    ensureGeneratedFormNo(entryTab);
   } else {
     showScreen('authScreen');
   }
@@ -806,19 +838,20 @@ function resetEntryForm(type) {
   const form = byId(ENTRY_FORMS[type].formId);
   if (!form) return;
   form.reset();
-  const formNo = form.elements.formNo;
-  if (formNo && !formNo.value) formNo.value = ENTRY_FORMS[type].defaultPrefix;
   if (form.elements.personnel) form.elements.personnel.value = currentActor || '';
+  setEntrySaved(type, false);
   setFormMessage(type, '');
+  ensureGeneratedFormNo(type);
 }
 
 async function saveEntryRecord(type, event) {
   event.preventDefault();
-  if (submitting) return;
+  if (submitting || entrySaved[type]) return;
   const config = ENTRY_FORMS[type];
   const form = byId(config.formId);
   const button = form.querySelector('button[type="submit"]');
   const data = formDataToObject(form);
+  const formNo = form.elements.formNo?.value || data.formNo || '';
   submitting = true;
   if (button) button.disabled = true;
   setFormMessage(type, '正在保存…');
@@ -838,13 +871,14 @@ async function saveEntryRecord(type, event) {
       .select()
       .single();
     if (error) throw error;
-    setFormMessage(type, '已保存，可在网站维修表页面查看。');
+    setEntrySaved(type, true);
+    setFormMessage(type, '已保存，表单号：' + formNo + '。可在网站维修表页面查看。');
   } catch (error) {
     console.error(error);
     setFormMessage(type, '保存失败：' + (error?.message || '请检查登录状态或网络。'), true);
   } finally {
     submitting = false;
-    if (button) button.disabled = false;
+    if (button) button.disabled = entrySaved[type];
   }
 }
 
