@@ -627,11 +627,16 @@ const ENTRY_FORMS = {
   maintenance: { formId: 'maintenanceForm', messageId: 'maintenanceFormMessage', defaultPrefix: 'ASS001-' },
   repair: { formId: 'repairRecordForm', messageId: 'repairRecordFormMessage', defaultPrefix: 'ASS002-' }
 };
+const ADMIN_EMAIL = 'codex-test@example.com';
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 const byId = id => document.getElementById(id);
 let currentSession = null;
+let currentEmail = '';
 let currentActor = '';
 let entryTab = 'maintenance';
+let editingRecordId = new URLSearchParams(location.search).get('edit') || '';
+let editingRecord = null;
+let editLoading = false;
 let submitting = false;
 const entrySaved = { maintenance: false, repair: false };
 const formNoLoading = { maintenance: false, repair: false };
@@ -675,6 +680,70 @@ function prefillPersonnel() {
   }
 }
 
+function setFormValues(form, data) {
+  for (const element of form.elements) {
+    if (!element.name) continue;
+    const stored = data[element.name];
+    if (element.type === 'checkbox') {
+      const selected = Array.isArray(stored) ? stored.map(String) : stored == null || stored === '' ? [] : [String(stored)];
+      element.checked = selected.includes(element.value);
+    } else if (element.type === 'radio') {
+      element.checked = String(stored ?? '') === element.value;
+    } else {
+      element.value = stored == null ? '' : String(stored);
+    }
+  }
+}
+
+function showEditDenied(message) {
+  showScreen('formScreen');
+  const tabBar = document.querySelector('.feedback-tab-bar');
+  if (tabBar) tabBar.hidden = true;
+  byId('entryMaintenancePanel').hidden = true;
+  byId('entryRepairPanel').hidden = true;
+  byId('entryMessage').textContent = message;
+}
+
+async function prepareEditRecord() {
+  if (!editingRecordId || editingRecord || editLoading) return;
+  if (currentEmail.toLowerCase() !== ADMIN_EMAIL) {
+    showEditDenied('只有 admin 可以修改已提交记录，请联系 admin 重新提交。');
+    return;
+  }
+  editLoading = true;
+  try {
+    const { data, error } = await sb
+      .from(REPAIR_RECORDS_TABLE)
+      .select('*')
+      .eq('id', editingRecordId)
+      .single();
+    if (error) throw error;
+    editingRecord = data;
+    setEntryTab(data.form_type);
+    const form = byId(ENTRY_FORMS[data.form_type].formId);
+    const formData = Object.assign({}, data.data || {});
+    if (!formData.formNo && data.form_no) formData.formNo = data.form_no;
+    if (!formData.robotNo && data.robot_no) formData.robotNo = data.robot_no;
+    if (!formData.location && data.location) formData.location = data.location;
+    if (!formData.personnel && data.personnel) formData.personnel = data.personnel;
+    setFormValues(form, formData);
+    if (data.form_no) form.elements.formNo.value = data.form_no;
+    const tabBar = document.querySelector('.feedback-tab-bar');
+    if (tabBar) tabBar.hidden = true;
+    byId('maintenanceReset').hidden = true;
+    byId('repairRecordReset').hidden = true;
+    const submit = form.querySelector('button[type="submit"]');
+    if (submit) submit.textContent = '重新提交修改';
+    byId('entryMessage').textContent = '正在修改已提交记录，只有 admin 可以重新提交。';
+    setFormMessage(data.form_type, '正在修改：' + (data.form_no || ''));
+  } catch (error) {
+    console.error(error);
+    showEditDenied('无法读取该记录：' + (error?.message || '请稍后重试。'));
+  } finally {
+    editLoading = false;
+  }
+}
+
 function setEntrySaved(type, saved) {
   entrySaved[type] = saved;
   const form = byId(ENTRY_FORMS[type].formId);
@@ -683,6 +752,7 @@ function setEntrySaved(type, saved) {
 }
 
 async function ensureGeneratedFormNo(type) {
+  if (editingRecordId) return;
   const form = byId(ENTRY_FORMS[type].formId);
   const field = form?.elements?.formNo;
   if (!field || field.value || formNoLoading[type]) return;
@@ -713,22 +783,27 @@ function setEntryTab(tab) {
   byId('entryMaintenancePanel').hidden = !maintenance;
   byId('entryRepairPanel').hidden = maintenance;
   try {
-    history.replaceState(null, '', '?form=' + type);
+    const params = new URLSearchParams();
+    params.set('form', type);
+    if (editingRecordId) params.set('edit', editingRecordId);
+    history.replaceState(null, '', '?' + params.toString());
   } catch (error) {}
-  if (currentSession) ensureGeneratedFormNo(type);
+  if (currentSession && !editingRecordId) ensureGeneratedFormNo(type);
 }
 
-function applySession(session) {
+async function applySession(session) {
   currentSession = session;
   const email = String(session?.user?.email || '').toLowerCase();
   const username = email ? emailToUsername(email) : '';
+  currentEmail = email;
   currentActor = username;
   byId('userName').textContent = username;
   byId('logoutBtn').hidden = !session;
   if (session) {
     prefillPersonnel();
     showScreen('formScreen');
-    ensureGeneratedFormNo(entryTab);
+    if (editingRecordId) await prepareEditRecord();
+    else ensureGeneratedFormNo(entryTab);
   } else {
     showScreen('authScreen');
   }
@@ -836,7 +911,7 @@ function entryRecordDate(type, data) {
 
 function resetEntryForm(type) {
   const form = byId(ENTRY_FORMS[type].formId);
-  if (!form) return;
+  if (!form || editingRecordId) return;
   form.reset();
   if (form.elements.personnel) form.elements.personnel.value = currentActor || '';
   setEntrySaved(type, false);
@@ -852,27 +927,43 @@ async function saveEntryRecord(type, event) {
   const button = form.querySelector('button[type="submit"]');
   const data = formDataToObject(form);
   const formNo = form.elements.formNo?.value || data.formNo || '';
+  const isEditing = Boolean(editingRecordId);
+  if (isEditing && currentEmail.toLowerCase() !== ADMIN_EMAIL) {
+    setFormMessage(type, '只有 admin 可以修改已提交记录，请联系 admin 重新提交。', true);
+    return;
+  }
   submitting = true;
   if (button) button.disabled = true;
-  setFormMessage(type, '正在保存…');
+  setFormMessage(type, isEditing ? '正在重新提交…' : '正在保存…');
   try {
-    const { error } = await sb
-      .from(REPAIR_RECORDS_TABLE)
-      .insert({
-        form_type: type,
-        form_no: data.formNo || '',
-        robot_no: data.robotNo || '',
-        location: data.location || '',
-        personnel: data.personnel || '',
-        record_date: entryRecordDate(type, data),
-        data,
-        created_by: currentActor || null
-      })
-      .select()
-      .single();
-    if (error) throw error;
+    const payload = {
+      form_type: type,
+      form_no: formNo,
+      robot_no: data.robotNo || '',
+      location: data.location || '',
+      personnel: data.personnel || '',
+      record_date: entryRecordDate(type, data),
+      data
+    };
+    let result;
+    if (isEditing) {
+      result = await sb
+        .from(REPAIR_RECORDS_TABLE)
+        .update({ ...payload, updated_at: new Date().toISOString() })
+        .eq('id', editingRecordId)
+        .select()
+        .single();
+    } else {
+      result = await sb
+        .from(REPAIR_RECORDS_TABLE)
+        .insert({ ...payload, created_by: currentActor || null })
+        .select()
+        .single();
+    }
+    if (result.error) throw result.error;
     setEntrySaved(type, true);
-    setFormMessage(type, '已保存，表单号：' + formNo + '。可在网站维修表页面查看。');
+    if (isEditing) byId('entryMessage').textContent = '已重新提交修改，表单号：' + formNo + '。';
+    setFormMessage(type, (isEditing ? '已重新提交修改，表单号：' : '已保存，表单号：') + formNo + '。可在网站维修表页面查看。');
   } catch (error) {
     console.error(error);
     setFormMessage(type, '保存失败：' + (error?.message || '请检查登录状态或网络。'), true);
@@ -902,12 +993,12 @@ byId('authForm').onsubmit = async event => {
   }
   byId('authPassword').value = '';
   setAuthMessage('');
-  applySession(data.session);
+  await applySession(data.session);
 };
 
 byId('logoutBtn').onclick = async () => {
   await sb.auth.signOut();
-  applySession(null);
+  await applySession(null);
 };
 
 byId('entryTabMaintenance').onclick = () => setEntryTab('maintenance');
@@ -926,7 +1017,7 @@ async function boot() {
   renderMaintenanceFormRows();
   try {
     const { data: { session } } = await sb.auth.getSession();
-    applySession(session);
+    await applySession(session);
   } catch (error) {
     console.error(error);
     showScreen('authScreen');
