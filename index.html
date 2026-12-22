@@ -377,6 +377,23 @@ main.repair-page > :not(#repairTableView):not(#openRobotInfo){display:none !impo
 }
 .repair-qr-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .repair-qr-grid .feedback-qr-row{margin-bottom:0}
+.repair-record-row{cursor:pointer}
+.repair-record-row:hover td{background:#f6fbfb}
+.repair-record-row:focus-visible{outline:2px solid #20847a;outline-offset:-2px}
+.repair-detail-card{width:min(1000px,calc(100vw - 36px));max-height:92vh;display:flex;flex-direction:column;overflow:hidden}
+.repair-detail-body{overflow:auto;display:flex;flex-direction:column;gap:14px;padding-right:2px}
+.repair-detail-sub{margin:4px 0 0;color:#536b72;font-size:12px}
+.repair-detail-actions{display:flex;align-items:center;gap:8px}
+.repair-detail-meta{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:#e2eced;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.repair-detail-meta > div{padding:9px 11px;background:#fbfdfd;min-width:0}
+.repair-detail-meta span{display:block;font-size:11px;font-weight:700;color:#6c8388;margin-bottom:2px}
+.repair-detail-meta strong{display:block;font-weight:600;font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere}
+.repair-detail-card .repair-table{min-width:760px}
+.repair-detail-card .repair-table th,.repair-detail-card .repair-table td{white-space:pre-wrap}
+.repair-detail-note{margin:0;color:#6c8388;font-size:12px;line-height:1.7}
+.repair-detail-text{margin:0;font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere}
+.repair-detail-section-title{margin:0;font-size:15px}
+@media (max-width:700px){.repair-detail-meta{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:900px){.repair-qr-grid{grid-template-columns:1fr}}
 </style>
 </head>
@@ -547,7 +564,7 @@ main.repair-page > :not(#repairTableView):not(#openRobotInfo){display:none !impo
   <div class="test-page-head">
     <div>
       <h1 id="repairHeading">维修表</h1>
-      <p class="feedback-sub">扫描二维码填写维护检查表、维修记录表；下方查看已保存记录</p>
+      <p class="feedback-sub">扫描二维码填写维护检查表、维修记录表；下方点击记录可查看填写信息</p>
       <p id="repairMessage" class="feedback-status" role="status"></p>
     </div>
     <div class="feedback-actions">
@@ -600,6 +617,21 @@ main.repair-page > :not(#repairTableView):not(#openRobotInfo){display:none !impo
   </div>
 </section>
 </main>
+<div id="repairRecordModal" class="modal" hidden>
+  <div class="modal-card repair-detail-card" role="dialog" aria-modal="true" aria-labelledby="repairDetailHeading">
+    <div class="modal-head">
+      <div>
+        <h2 id="repairDetailHeading">维修记录</h2>
+        <p id="repairDetailSub" class="repair-detail-sub"></p>
+      </div>
+      <div class="repair-detail-actions">
+        <button id="editRepairRecord" class="next-action" type="button" hidden>编辑并重新提交</button>
+        <button id="closeRepairRecord" class="icon-btn" type="button" aria-label="关闭">×</button>
+      </div>
+    </div>
+    <div id="repairDetailBody" class="repair-detail-body"></div>
+  </div>
+</div>
 <div id="authScreen" class="modal auth-screen">
   <div class="modal-card auth-card" role="dialog" aria-modal="true" aria-labelledby="authHeading">
     <h2 id="authHeading">账号登录</h2>
@@ -1667,6 +1699,15 @@ function renderRepairRecords(type) {
   }
   body.replaceChildren(...rows.map(row => {
     const tr = document.createElement('tr');
+    tr.className = 'repair-record-row';
+    tr.tabIndex = 0;
+    tr.title = '点击查看填写信息';
+    tr.addEventListener('click', () => openRepairRecordDetail(row));
+    tr.addEventListener('keydown', event => {
+      if (event.key !== 'Enter' && event.key !== ' ') return;
+      event.preventDefault();
+      openRepairRecordDetail(row);
+    });
     tr.append(node('td', row.form_no || row.data?.formNo || '—'));
     tr.append(node('td', row.robot_no || row.data?.robotNo || '—'));
     tr.append(node('td', row.record_date || '—'));
@@ -1678,6 +1719,7 @@ function renderRepairRecords(type) {
 }
 
 function openRepairTable() {
+  closeRepairRecordDetail();
   closeEdit();
   closeMediaModal();
   closeNewIssueDrawer();
@@ -1694,11 +1736,232 @@ function closeRepairTable() {
   setMainPage('issues');
 }
 
+const MAINTENANCE_CHECK_TEXT = [
+  '壳体、电机连接处螺丝是否松动或缺失?',
+  '各个自由度关节电机旋转转动是否平顺?',
+  '腿部是否存在异常晃动?',
+  '轮毂螺钉是否松动，轮胎磨损是否异常?',
+  '轮毂、膝关节电机线束接头是否松动?',
+  '外壳漏电或者与信号地导通?',
+  '主板、电源控制板接头是否松动，胶是否脱落?',
+  '机舱内、腿部线束是否有破损?',
+  '四条 CAN 总线阻抗 60Ω+10%?',
+  '急停按钮能否正常旋停? 阻尼感是否异常?',
+  '千兆网口、USB3.0 能否按照正常速率协商连接?',
+  '当前电池电量是否与 VOUT 电压匹配?',
+  '零位是否正常?',
+  '能否正常进入运控、站立、蹲下、阻尼模式?',
+  '前进、后退、左转、右转、左右平移是否顺?',
+  '持续站立 10min 后，逐个电机检查是否存在异常发热?'
+];
+let repairDetailRow = null;
+
+function repairDetailText(value) {
+  if (Array.isArray(value)) {
+    const values = value.map(item => String(item || '').trim()).filter(Boolean);
+    return values.length ? values.join('、') : '—';
+  }
+  const text = String(value == null ? '' : value).trim();
+  return text || '—';
+}
+
+function repairDetailDateTime(value) {
+  const text = String(value == null ? '' : value).trim();
+  return text ? text.replace('T', ' ') : '—';
+}
+
+function repairDetailMetaGrid(entries) {
+  const grid = node('div', null, 'repair-detail-meta');
+  for (const entry of entries) {
+    const item = document.createElement('div');
+    item.append(node('span', entry[0]));
+    item.append(node('strong', repairDetailText(entry[1])));
+    grid.append(item);
+  }
+  return grid;
+}
+
+function repairDetailTable(headers) {
+  const wrap = node('div', null, 'repair-table-wrap');
+  const table = node('table', null, 'repair-table');
+  if (headers && headers.length) {
+    const thead = document.createElement('thead');
+    const tr = document.createElement('tr');
+    for (const heading of headers) {
+      const th = node('th', heading);
+      th.scope = 'col';
+      tr.append(th);
+    }
+    thead.append(tr);
+    table.append(thead);
+  }
+  const tbody = document.createElement('tbody');
+  table.append(tbody);
+  wrap.append(table);
+  return { wrap, tbody };
+}
+
+function repairChecklistDetailTable(data) {
+  const { wrap, tbody } = repairDetailTable(['类型', '序号/检查项目', '检查结果', '异常说明/实测值']);
+  const categoryCounts = { '静态检查': 12, '动态检查': 4 };
+  let lastCategory = '';
+  for (let index = 0; index < MAINTENANCE_CHECK_TEXT.length; index++) {
+    const no = index + 1;
+    const category = no <= 12 ? '静态检查' : '动态检查';
+    const tr = document.createElement('tr');
+    if (category !== lastCategory) {
+      lastCategory = category;
+      const th = node('th', category, 'repair-category');
+      th.scope = 'row';
+      th.rowSpan = categoryCounts[category];
+      tr.append(th);
+    }
+    tr.append(node('td', no + '、' + MAINTENANCE_CHECK_TEXT[index], 'repair-item-col'));
+    tr.append(node('td', repairDetailText(data['check_' + no + '_result'])));
+    tr.append(node('td', repairDetailText(data['check_' + no + '_note'])));
+    tbody.append(tr);
+  }
+  return wrap;
+}
+
+function repairAnomalyDetailTable(data) {
+  const { wrap, tbody } = repairDetailTable(['异常内容/维修表单号', '处理方案', '复检结果']);
+  for (let index = 1; index <= 3; index++) {
+    const tr = document.createElement('tr');
+    tr.append(node('td', repairDetailText(data['anomaly_' + index + '_content'])));
+    tr.append(node('td', repairDetailText(data['anomaly_' + index + '_plan'])));
+    tr.append(node('td', repairDetailText(data['anomaly_' + index + '_result'])));
+    tbody.append(tr);
+  }
+  return wrap;
+}
+
+function repairRecordDetailTable(type, data) {
+  const { wrap, tbody } = repairDetailTable(['项目', '填写内容']);
+  const rows = [];
+  if (type === 'maintenance') {
+    rows.push(['维护开始时间', repairDetailDateTime(data.startTime)]);
+    rows.push(['维护结束时间', repairDetailDateTime(data.endTime)]);
+    rows.push(['电源控制板软件版本', data.powerVersion]);
+    rows.push(['驱动板软件版本', data.driverVersion]);
+    rows.push(['验收人员', data.acceptor]);
+    rows.push(['备注', data.notes]);
+  } else {
+    const faultCategory = repairDetailText(data.faultCategories);
+    const faultLines = ['故障分类：' + faultCategory];
+    if (data.faultCategoryOther) faultLines.push('其他：' + data.faultCategoryOther);
+    faultLines.push('详细描述：' + repairDetailText(data.faultDescription));
+    rows.push(['故障现象记录', faultLines.join('\n')]);
+    const rootCause = repairDetailText(data.rootCauses);
+    const rootLines = ['根因定位：' + rootCause];
+    if (data.rootCauseOther) rootLines.push('其他：' + data.rootCauseOther);
+    rootLines.push('详细描述：' + repairDetailText(data.rootDescription));
+    rows.push(['故障原因定位', rootLines.join('\n')]);
+    rows.push(['维修处理方案', data.repairPlan]);
+    const testLines = ['维修测试结果：' + repairDetailText(data.testResult)];
+    if (data.testTempNote) testLines.push('临时修复备注：' + data.testTempNote);
+    if (data.testFollowup) testLines.push('后续处理方案：' + data.testFollowup);
+    rows.push(['维修测试结果', testLines.join('\n')]);
+    rows.push(['预防改进措施', data.prevention]);
+    rows.push(['其他附件（旧件去向等）', data.attachments]);
+  }
+  for (const [label, value] of rows) {
+    const tr = document.createElement('tr');
+    const th = node('th', label, 'repair-detail-label');
+    th.scope = 'row';
+    const td = node('td', repairDetailText(value), 'repair-detail-cell');
+    tr.append(th, td);
+    tbody.append(tr);
+  }
+  return wrap;
+}
+
+function openRepairRecordDetail(row) {
+  if (!row) return;
+  repairDetailRow = row;
+  const type = row.form_type === 'repair' ? 'repair' : 'maintenance';
+  const data = row.data || {};
+  byId('repairDetailHeading').textContent = type === 'repair' ? '四足机器人维修记录表' : '四足机器人维护检查表';
+  const created = formatActivityTime(row.created_at);
+  const updated = formatActivityTime(row.updated_at);
+  let subtitle = '表单号：' + (row.form_no || data.formNo || '—');
+  subtitle += ' · 提交人：' + (row.created_by || '—');
+  if (created) subtitle += ' · 提交时间：' + created;
+  if (updated && updated !== created) subtitle += ' · 最近修改：' + updated;
+  byId('repairDetailSub').textContent = subtitle;
+
+  const body = byId('repairDetailBody');
+  body.replaceChildren();
+  if (type === 'maintenance') {
+    body.append(repairDetailMetaGrid([
+      ['机器人编号', row.robot_no || data.robotNo],
+      ['维护地点', data.location || row.location],
+      ['维护人员', data.personnel || row.personnel],
+      ['维护开始时间', repairDetailDateTime(data.startTime)],
+      ['维护结束时间', repairDetailDateTime(data.endTime)],
+      ['电源控制板软件版本', data.powerVersion],
+      ['驱动板软件版本', data.driverVersion],
+      ['验收人员', data.acceptor],
+      ['记录日期', row.record_date]
+    ]));
+    body.append(node('h3', '检查项目', 'repair-detail-section-title'));
+    body.append(repairChecklistDetailTable(data));
+    body.append(node('h3', '异常处理及复检记录', 'repair-detail-section-title'));
+    body.append(repairAnomalyDetailTable(data));
+    if (data.notes) {
+      body.append(node('h3', '备注', 'repair-detail-section-title'));
+      body.append(node('div', data.notes, 'repair-detail-text'));
+    }
+  } else {
+    body.append(repairDetailMetaGrid([
+      ['机器人编号', row.robot_no || data.robotNo],
+      ['维修地点', data.location || row.location],
+      ['维修人员', data.personnel || row.personnel],
+      ['故障日期', data.faultDate],
+      ['维修日期', data.repairDate],
+      ['维修工时', data.repairHours],
+      ['电源控制板软件版本', data.powerVersion],
+      ['驱动板软件版本', data.driverVersion],
+      ['验收人员', data.acceptor]
+    ]));
+    body.append(node('h3', '维修记录详情', 'repair-detail-section-title'));
+    body.append(repairRecordDetailTable(type, data));
+  }
+
+  let note = '此记录提交后不可修改；如需更改请联系 admin 重新提交。';
+  if (currentIsAdmin) note += ' 当前为 admin，可点击右上角“编辑并重新提交”。';
+  body.append(node('p', note, 'repair-detail-note'));
+  byId('editRepairRecord').hidden = !currentIsAdmin;
+  byId('repairRecordModal').hidden = false;
+  document.body.classList.add('modal-open');
+}
+
+function closeRepairRecordDetail() {
+  const modal = byId('repairRecordModal');
+  if (!modal || modal.hidden) return;
+  modal.hidden = true;
+  repairDetailRow = null;
+  byId('repairDetailBody').replaceChildren();
+  document.body.classList.remove('modal-open');
+}
+
+function openRepairRecordEdit() {
+  if (!repairDetailRow || !currentIsAdmin) return;
+  const url = 'maintenance-entry.html?form=' + encodeURIComponent(repairDetailRow.form_type) + '&edit=' + encodeURIComponent(repairDetailRow.id);
+  window.open(url, '_blank', 'noopener');
+}
+
+
 function bindRepairPage() {
   byId('navRepairTable').onclick = openRepairTable;
   byId('repairTabMaintenance').onclick = () => setRepairTab('maintenance');
   byId('repairTabRecord').onclick = () => setRepairTab('repair');
   byId('refreshRepairs').onclick = () => loadRepairRecords();
+  byId('closeRepairRecord').onclick = closeRepairRecordDetail;
+  byId('editRepairRecord').onclick = openRepairRecordEdit;
+  byId('repairRecordModal').onclick = event => {
+    if (event.target === event.currentTarget) closeRepairRecordDetail();
+  };
   setRepairTab(repairActiveTab);
 }
 
@@ -2786,6 +3049,7 @@ function showAuth(message = '') {
   activityLogCache.clear();
   byId('editModal').hidden = true;
   closeRobotInfo(true);
+  closeRepairRecordDetail();
   closeTestFeedback();
   document.body.classList.remove('modal-open');
 }
@@ -3569,11 +3833,14 @@ byId('mediaUpload').onchange = () => {
 };
 byId('refreshActivity').onclick = () => loadActivityLog();
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden && currentIsAdmin) loadActivityLog();
+  if (document.hidden) return;
+  if (currentIsAdmin) loadActivityLog();
+  if (byId('app')?.classList.contains('repair-page')) loadRepairRecords();
 });
 document.addEventListener('keydown', event => {
   if (event.key !== 'Escape') return;
-  if (!byId('robotInfoModal').hidden) closeRobotInfo();
+  if (!byId('repairRecordModal').hidden) closeRepairRecordDetail();
+  else if (!byId('robotInfoModal').hidden) closeRobotInfo();
   else if (!byId('editModal').hidden) closeEdit();
   else if (!byId('mediaModal').hidden) closeMediaModal();
   else if (byId('newIssueDrawer')?.classList.contains('open')) closeNewIssueDrawer();
