@@ -2809,7 +2809,7 @@ async function renderWalkPaths() {
     : videoCount + ' 个视频';
   const records = new Set(layers.map(layer => layer.row.id)).size;
   const deviceStats = walkTestStatsForDevice(device);
-  let message = device + '：共' + deviceStats.count + ' 次测试，其中' + records + ' 条带路径截图';
+  let message = device + '：共 ' + deviceStats.count + ' 次测试，其中 ' + records + ' 条有路径截图';
   if (imageLayers.length) {
     message += '，已从 ' + imageLayers.length + ' 张路径截图提取 ' + extractedCount + ' 条路线';
     if (routeCount) message += '，并配准到福田保税区/福民参考地图';
