@@ -931,13 +931,14 @@ let robotInfoDraft = [];
 let robotInfoEditing = false;
 let robotInfoSaving = false;
 const BOARD_COLUMNS_KEY = 'robotIssueBoardColumnsV2';
-const visibleColumns = new Set(groups.map(([key]) => key).filter(key => key !== 'closed'));
+const boardGroups = groups.filter(([key]) => key !== 'closed');
+const visibleColumns = new Set(boardGroups.map(([key]) => key));
 try {
   const savedColumns = JSON.parse(localStorage.getItem(BOARD_COLUMNS_KEY) || 'null');
   if (Array.isArray(savedColumns)) {
     visibleColumns.clear();
     savedColumns
-      .filter(key => groups.some(([groupKey]) => groupKey === key))
+      .filter(key => boardGroups.some(([groupKey]) => groupKey === key))
       .forEach(key => visibleColumns.add(key));
   }
 } catch {}
@@ -1030,7 +1031,7 @@ function saveBoardColumns() {
 function buildBoardColumnToggles() {
   const container = byId('boardColumnToggles');
   container.replaceChildren();
-  for (const [key,label] of groups) {
+  for (const [key,label] of boardGroups) {
     const item = node('label',null,'column-toggle');
     const input = document.createElement('input');
     input.type = 'checkbox';
@@ -3733,7 +3734,7 @@ function boardCard(issue) {
 function renderBoard(matches) {
   const output = byId('issues');
   output.replaceChildren();
-  const visibleGroups = groups.filter(([key]) =>
+  const visibleGroups = boardGroups.filter(([key]) =>
     selectedCategory ? key === selectedCategory : visibleColumns.has(key));
   if (!visibleGroups.length) {
     output.append(node('p','请至少勾选一个要显示的看板列。','board-empty'));
@@ -3797,7 +3798,7 @@ document.querySelectorAll('.stat[data-category]').forEach(button => {
 byId('listView').onclick = () => setView('list');
 byId('boardView').onclick = () => setView('board');
 byId('showAllColumns').onclick = () => {
-  groups.forEach(([key]) => visibleColumns.add(key));
+  boardGroups.forEach(([key]) => visibleColumns.add(key));
   buildBoardColumnToggles();
   saveBoardColumns();
   render();
