@@ -930,8 +930,8 @@ let robotInfoData = robotInfoRows.map(normalizeRobotInfoRow);
 let robotInfoDraft = [];
 let robotInfoEditing = false;
 let robotInfoSaving = false;
-const BOARD_COLUMNS_KEY = 'robotIssueBoardColumnsV1';
-const visibleColumns = new Set(groups.map(([key]) => key));
+const BOARD_COLUMNS_KEY = 'robotIssueBoardColumnsV2';
+const visibleColumns = new Set(groups.map(([key]) => key).filter(key => key !== 'closed'));
 try {
   const savedColumns = JSON.parse(localStorage.getItem(BOARD_COLUMNS_KEY) || 'null');
   if (Array.isArray(savedColumns)) {
@@ -3734,7 +3734,7 @@ function renderBoard(matches) {
   const output = byId('issues');
   output.replaceChildren();
   const visibleGroups = groups.filter(([key]) =>
-    visibleColumns.has(key) && (!selectedCategory || key === selectedCategory));
+    selectedCategory ? key === selectedCategory : visibleColumns.has(key));
   if (!visibleGroups.length) {
     output.append(node('p','请至少勾选一个要显示的看板列。','board-empty'));
     return;
