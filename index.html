@@ -897,6 +897,91 @@ const ROBOT_CELL_BACKGROUND = '#ffffff';
 const TEST_FEEDBACK_TABLE = 'test_feedback';
 const TEST_FEEDBACK_BUCKET = 'test-feedback-media';
 const TEST_FEEDBACK_LIMIT = 200;
+const R2_SIGN_FUNCTION = 'r2-media';
+const R2_SIGNED_URL_TTL_MS = 50 * 60 * 1000;
+const r2SignedUrlCache = new Map();
+
+async function r2SignedUrlMap(keys) {
+  const requested = [...new Set(keys.filter(Boolean))];
+  const now = Date.now();
+  const result = new Map();
+  const missing = [];
+  for (const key of requested) {
+    const cached = r2SignedUrlCache.get(key);
+    if (cached && cached.expiresAt > now + 60000) result.set(key, cached.url);
+    else missing.push(key);
+  }
+  if (missing.length) {
+    const { data, error } = await sb.functions.invoke(R2_SIGN_FUNCTION, {
+      body: { action: 'get', keys: missing }
+    });
+    if (error) throw error;
+    const urls = data && data.urls ? data.urls : {};
+    for (const key of missing) {
+      const url = urls[key];
+      if (!url) continue;
+      result.set(key, url);
+      r2SignedUrlCache.set(key, { url, expiresAt: now + R2_SIGNED_URL_TTL_MS });
+    }
+  }
+  return result;
+}
+
+async function signMediaEntries(bucket, entries) {
+  const types = new Map();
+  for (const entry of entries || []) {
+    if (!entry || !entry.path || types.has(entry.path)) continue;
+    types.set(entry.path, !!entry.isVideo);
+  }
+  const imagePaths = [];
+  const videoPaths = [];
+  for (const [path, isVideo] of types) {
+    if (isVideo) videoPaths.push(path);
+    else imagePaths.push(path);
+  }
+  const urls = new Map();
+  if (imagePaths.length) {
+    const { data, error } = await sb.storage.from(bucket).createSignedUrls(imagePaths, 3600);
+    if (error) throw error;
+    for (const item of data || []) {
+      if (item && item.signedUrl) urls.set(item.path, item.signedUrl);
+    }
+  }
+  if (videoPaths.length) {
+    const r2Keys = videoPaths.map(path => bucket + '/' + path);
+    try {
+      const signed = await r2SignedUrlMap(r2Keys);
+      videoPaths.forEach((path, index) => {
+        const url = signed.get(r2Keys[index]);
+        if (url) urls.set(path, url);
+      });
+    } catch (error) {
+      console.error('R2 视频签名失败，回退到 Supabase Storage', error);
+      const { data, error: fallbackError } = await sb.storage.from(bucket).createSignedUrls(videoPaths, 3600);
+      if (fallbackError) throw fallbackError;
+      for (const item of data || []) {
+        if (item && item.signedUrl) urls.set(item.path, item.signedUrl);
+      }
+    }
+  }
+  return urls;
+}
+
+async function uploadVideoToR2(key, file) {
+  const contentType = file.type || 'application/octet-stream';
+  const { data, error } = await sb.functions.invoke(R2_SIGN_FUNCTION, {
+    body: { action: 'put', items: [{ key, contentType }] }
+  });
+  if (error) throw error;
+  const url = data && data.urls ? data.urls[key] : '';
+  if (!url) throw new Error('R2 上传地址生成失败');
+  const response = await fetch(url, {
+    method: 'PUT',
+    headers: { 'Content-Type': contentType },
+    body: file
+  });
+  if (!response.ok) throw new Error('R2 上传失败（HTTP ' + response.status + '）');
+}
 let feedbackLoading = false;
 let feedbackActiveTab = 'records';
 let walkFeedbackRows = [];
@@ -1547,24 +1632,22 @@ async function loadTestFeedback() {
       .limit(TEST_FEEDBACK_LIMIT);
     if (error) throw error;
     const rows = data || [];
-    const paths = [...new Set(rows.flatMap(row =>
+    const mediaItems = rows.flatMap(row =>
       [row.path_media, row.repair_media, row.waterproof_media]
         .flatMap(feedbackMediaList)
-        .map(item => item.path)
-    ))];
+    );
     const signedByPath = new Map();
     let mediaNotice = '';
-    if (paths.length) {
-      const { data: signed, error: signError } = await sb.storage
-        .from(TEST_FEEDBACK_BUCKET)
-        .createSignedUrls(paths, 3600);
-      if (signError) {
+    if (mediaItems.length) {
+      try {
+        const signed = await signMediaEntries(
+          TEST_FEEDBACK_BUCKET,
+          mediaItems.map(item => ({ path: item.path, isVideo: walkIsVideo(item) }))
+        );
+        for (const [path, url] of signed) signedByPath.set(path, url);
+      } catch (signError) {
         console.error(signError);
         mediaNotice = '部分图片或视频链接读取失败。';
-      } else {
-        for (const item of signed || []) {
-          if (item && item.signedUrl) signedByPath.set(item.path, item.signedUrl);
-        }
       }
     }
     if (byId('testTableView').hidden) return;
@@ -2834,20 +2917,18 @@ async function loadWalkPaths() {
       .limit(TEST_FEEDBACK_LIMIT);
     if (error) throw error;
     walkFeedbackRows = data || [];
-    const paths = [...new Set(walkFeedbackRows
-      .flatMap(row => feedbackMediaList(row.path_media))
-      .map(item => item.path))];
+    const walkMedia = walkFeedbackRows
+      .flatMap(row => feedbackMediaList(row.path_media));
     walkSignedByPath = new Map();
-    if (paths.length) {
-      const { data: signed, error: signError } = await sb.storage
-        .from(TEST_FEEDBACK_BUCKET)
-        .createSignedUrls(paths, 3600);
-      if (signError) {
+    if (walkMedia.length) {
+      try {
+        const signed = await signMediaEntries(
+          TEST_FEEDBACK_BUCKET,
+          walkMedia.map(item => ({ path: item.path, isVideo: walkIsVideo(item) }))
+        );
+        for (const [path, url] of signed) walkSignedByPath.set(path, url);
+      } catch (signError) {
         console.error(signError);
-      } else {
-        for (const item of signed || []) {
-          if (item && item.signedUrl) walkSignedByPath.set(item.path, item.signedUrl);
-        }
       }
     }
     try {
@@ -3161,17 +3242,16 @@ async function showMedia(issue, media, options = {}) {
       if (media.closest('.modal')) media.append(node('p','还没有截图或视频。','empty'));
       return;
     }
-    const { data: signedData, error: signError } = await sb.storage
-      .from('issue-media')
-      .createSignedUrls(files.map(row => row.storage_path), 3600);
-    if (signError) throw signError;
-    const signedByPath = new Map((signedData || []).map(item => [item.path, item]));
+    const signedByPath = await signMediaEntries('issue-media', files.map(row => ({
+      path: row.storage_path,
+      isVideo: String(row.mime_type || '').startsWith('video/')
+    })));
     for (const row of files) {
-      const signed = signedByPath.get(row.storage_path);
-      if (!signed || signed.error || !signed.signedUrl) throw new Error('附件签名失败');
+      const signedUrl = signedByPath.get(row.storage_path);
+      if (!signedUrl) throw new Error('附件签名失败');
       const figure = node('figure');
       const preview = node(String(row.mime_type || '').startsWith('image/') ? 'img' : 'video');
-      preview.src = signed.signedUrl;
+      preview.src = signedUrl;
       if (preview.tagName === 'VIDEO') {
         preview.controls = true;
         preview.preload = 'metadata';
@@ -3179,7 +3259,7 @@ async function showMedia(issue, media, options = {}) {
         preview.alt = row.file_name;
       }
       const download = node('a','下载');
-      download.href = signed.signedUrl;
+      download.href = signedUrl;
       download.download = row.file_name;
       download.title = row.file_name;
       figure.title = row.file_name;
@@ -3205,8 +3285,13 @@ async function uploadIssueFiles(issue, files) {
     const ext = (file.name.match(/\.[^.]+$/) || [''])[0].toLowerCase();
     const safeId = String(issue.id).replace(/[^a-zA-Z0-9_-]/g, '_');
     const path = safeId + '/' + crypto.randomUUID() + ext;
-    const { error: uploadError } = await sb.storage.from('issue-media').upload(path, file);
-    if (uploadError) throw uploadError;
+    const isVideo = String(file.type || '').startsWith('video/');
+    if (isVideo) {
+      await uploadVideoToR2('issue-media/' + path, file);
+    } else {
+      const { error: uploadError } = await sb.storage.from('issue-media').upload(path, file);
+      if (uploadError) throw uploadError;
+    }
     const { error: dbError } = await sb.from('issue_attachments').insert({
       issue_id: String(issue.id),
       storage_path: path,
@@ -3215,7 +3300,7 @@ async function uploadIssueFiles(issue, files) {
       size: file.size
     });
     if (dbError) {
-      await sb.storage.from('issue-media').remove([path]);
+      if (!isVideo) await sb.storage.from('issue-media').remove([path]);
       throw dbError;
     }
     await logActivity('upload_media', '「' + formatLogValue(issue.title) + '」：' + formatLogValue(file.name));
@@ -3259,21 +3344,20 @@ async function loadMediaIndex(prefix) {
   if (error) throw error;
   const rows = data || [];
   if (!rows.length) return new Map();
-  const { data: signedData, error: signError } = await sb.storage
-    .from('issue-media')
-    .createSignedUrls(rows.map(row => row.storage_path), 3600);
-  if (signError) throw signError;
-  const signedByPath = new Map((signedData || []).map(item => [item.path, item]));
+  const signedUrls = await signMediaEntries('issue-media', rows.map(row => ({
+    path: row.storage_path,
+    isVideo: String(row.mime_type || '').startsWith('video/')
+  })));
   const next = new Map();
   for (const row of rows) {
-    const signed = signedByPath.get(row.storage_path);
-    if (!signed || signed.error || !signed.signedUrl) {
-      console.error('媒体地址生成失败', signed?.error || 'missing signed url');
+    const signedUrl = signedUrls.get(row.storage_path);
+    if (!signedUrl) {
+      console.error('媒体地址生成失败', row.storage_path);
       continue;
     }
     const key = String(row.issue_id);
     if (!next.has(key)) next.set(key, []);
-    next.get(key).push({ ...row, signedUrl: signed.signedUrl });
+    next.get(key).push({ ...row, signedUrl });
   }
   return next;
 }
