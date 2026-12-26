@@ -982,6 +982,19 @@ async function uploadVideoToR2(key, file) {
   });
   if (!response.ok) throw new Error('R2 上传失败（HTTP ' + response.status + '）');
 }
+
+async function deleteR2Keys(keys) {
+  const requested = [...new Set((keys || []).filter(Boolean))];
+  if (!requested.length) return;
+  const { data, error } = await sb.functions.invoke(R2_SIGN_FUNCTION, {
+    body: { action: 'delete', keys: requested }
+  });
+  if (error) throw error;
+  const results = data && data.results ? data.results : {};
+  const failed = requested.filter(key => ![200, 204, 404].includes(Number(results[key])));
+  if (failed.length) throw new Error('R2 删除失败：' + failed.join(', '));
+  for (const key of requested) r2SignedUrlCache.delete(key);
+}
 let feedbackLoading = false;
 let feedbackActiveTab = 'records';
 let walkFeedbackRows = [];
@@ -3300,7 +3313,8 @@ async function uploadIssueFiles(issue, files) {
       size: file.size
     });
     if (dbError) {
-      if (!isVideo) await sb.storage.from('issue-media').remove([path]);
+      if (isVideo) await deleteR2Keys(['issue-media/' + path]).catch(() => {});
+      else await sb.storage.from('issue-media').remove([path]);
       throw dbError;
     }
     await logActivity('upload_media', '「' + formatLogValue(issue.title) + '」：' + formatLogValue(file.name));
@@ -3439,10 +3453,18 @@ async function deleteMediaAttachment(attachment,button) {
       .delete()
       .eq('id', attachment.id);
     if (dbError) throw dbError;
-    const { error: storageError } = await sb.storage
-      .from('issue-media')
-      .remove([attachment.storage_path]);
-    if (storageError) console.error('附件文件清理失败', storageError);
+    if (isVideo) {
+      try {
+        await deleteR2Keys(['issue-media/' + attachment.storage_path]);
+      } catch (cleanupError) {
+        console.error('R2 视频清理失败', cleanupError);
+      }
+    } else {
+      const { error: storageError } = await sb.storage
+        .from('issue-media')
+        .remove([attachment.storage_path]);
+      if (storageError) console.error('附件文件清理失败', storageError);
+    }
     const attachmentIssue = records.find(item => String(item.id) === String(attachment.issue_id)) || mediaIssue;
     await logActivity('delete_media', '「' + formatLogValue(attachmentIssue?.title || '未知问题') + '」：' + formatLogValue(attachment.file_name || '附件'));
     notice.textContent = kind + '已删除。';
@@ -3661,11 +3683,20 @@ function issueRow(issue) {
     if (!confirm('确定删除这条问题记录吗？')) return;
     remove.disabled = true;
     try {
-      const { data: files, error: listError } = await sb.from('issue_attachments').select('storage_path').eq('issue_id', String(issue.id));
+      const { data: files, error: listError } = await sb.from('issue_attachments').select('storage_path,mime_type').eq('issue_id', String(issue.id));
       if (listError) throw listError;
       const { error } = await sb.from('issues').delete().eq('id', String(issue.id));
       if (error) throw error;
-      if (files && files.length) await sb.storage.from('issue-media').remove(files.map(file => file.storage_path));
+      const videoFiles = (files || []).filter(file => String(file.mime_type || '').startsWith('video/'));
+      const imageFiles = (files || []).filter(file => !String(file.mime_type || '').startsWith('video/'));
+      if (videoFiles.length) {
+        try {
+          await deleteR2Keys(videoFiles.map(file => 'issue-media/' + file.storage_path));
+        } catch (cleanupError) {
+          console.error('R2 视频清理失败', cleanupError);
+        }
+      }
+      if (imageFiles.length) await sb.storage.from('issue-media').remove(imageFiles.map(file => file.storage_path));
       await logActivity('delete_issue', '「' + formatLogValue(issue.title) + '」' + (files?.length ? '；含 ' + files.length + ' 个附件' : ''));
       notice.textContent = '问题已删除。';
       await loadIssues();
